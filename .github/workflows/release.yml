@@ -22,23 +22,51 @@ jobs:
           node-version: 22.x
           registry-url: https://registry.npmjs.org
       - run: npm ci
-      # Trusted publishing (OIDC) needs npm >= 11.5.1; Node 22 ships npm 10.
-      - run: npm install -g npm@^11.5.1 && npm --version
+      # `npm stage publish` with trusted publishing needs npm 11, which
+      # Node 22 does not ship (it comes with npm 10).
+      - run: npm install -g npm@^11.21.0 && npm --version
+
+      # While changesets are pending, open or update the version PR. Merging
+      # that PR bumps package.json and CHANGELOG.md and triggers this
+      # workflow again, which then stages the new version below.
       - id: changesets
         uses: changesets/action@v1
         with:
-          publish: npm run release:ci
           commit: 'chore(release): version packages'
           title: 'chore(release): version packages'
-        # No NPM_TOKEN: npm authenticates through the trusted publisher
-        # configured on npmjs.com for this repository and release.yml.
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - id: version
-        if: steps.changesets.outputs.published == 'true'
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      # The tag v<version> marks a version as staged, so a rerun does not
+      # stage the same version twice.
+      - id: check
+        if: steps.changesets.outputs.hasChangesets == 'false'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "v$version is already tagged, nothing to release"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.check.outputs.release == 'true'
+        run: npm run build
+
+      # The trusted publisher on npmjs.com only allows `npm stage publish`:
+      # the version is uploaded (with provenance) but stays unpublished until
+      # a maintainer approves it with 2FA on npmjs.com or `npm stage approve`.
+      - if: steps.check.outputs.release == 'true'
+        run: npm stage publish
+
+      - if: steps.check.outputs.release == 'true'
+        run: node scripts/release-notes.mjs "${{ steps.check.outputs.version }}" > "$RUNNER_TEMP/release-notes.md"
+
       - name: Create GitHub release
-        if: steps.changesets.outputs.published == 'true'
+        if: steps.check.outputs.release == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.version.outputs.version }}
+          tag_name: v${{ steps.check.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          body_path: ${{ runner.temp }}/release-notes.md

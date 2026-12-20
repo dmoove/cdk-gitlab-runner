@@ -7,7 +7,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/dmoove/cdk-gitlab-runner"
+    "url": "git+https://github.com/dmoove/cdk-gitlab-runner.git"
   },
   "scripts": {
     "bundle": "node scripts/bundle-lambdas.mjs",
@@ -19,8 +19,6 @@
     "format": "prettier --write \"**/*.{ts,mjs,js,json,md}\"",
     "clean": "rimraf lib dist coverage lambda docs test-reports",
     "version": "changeset version",
-    "release": "changeset publish",
-    "release:ci": "npm run build && npm run release",
     "pretest": "npm run bundle",
     "test": "jest --runInBand --ci --detectOpenHandles --passWithNoTests --coverageProvider=v8 && npm run lint",
     "build": "npm run compile && npm test"

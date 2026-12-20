@@ -210,5 +210,9 @@ npm run build
 
 Use `npm run lint:fix` to automatically fix lint issues.
 Generate API docs with `npm run docgen` (uses Typedoc).
-Create a release entry using `npx changeset` and run `npm run version` to bump versions.
-Publishing is handled by GitHub Actions on merges to `main`.
+Describe every user-facing change with `npx changeset`. On merges to `main`
+the release workflow opens a "version packages" pull request. Merging it bumps
+the version, updates `CHANGELOG.md` and stages the new version on npm with
+`npm stage publish` (trusted publishing, with provenance). A maintainer then
+approves the staged version with 2FA on npmjs.com or with
+`npm stage approve <stage-id>`; only then is it installable.
