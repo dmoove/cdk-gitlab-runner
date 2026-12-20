@@ -122,7 +122,12 @@ describe('DockerExecutor', () => {
     expect(init).toContain('/etc/gitlab-runner/start.sh');
     expect(init).toContain('PRIVATE-TOKEN');
     expect(init).toContain('user/runners');
-    expect(init).toContain('v18.0.0/rpm/gitlab-runner_$ARCH.rpm');
+    expect(init).toContain('v18.0.0/rpm');
+    // RPMs are named after `uname -m`, and need the helper images package.
+    expect(init).toContain('gitlab-runner_$(uname -m).rpm');
+    expect(init).not.toMatch(/ARCH=(amd64|arm64)/);
+    expect(init).toContain('gitlab-runner-helper-images.rpm');
+    expect(init).toContain('dnf install -y');
     expect(init).toContain('amazon-ecr-credential-helper');
     expect(init).not.toContain('api/v4/runners"');
 
