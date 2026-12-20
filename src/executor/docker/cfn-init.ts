@@ -124,15 +124,19 @@ export class GlCfnInit {
           InitCommand.shellCommand('usermod -a -G docker gitlab-runner'),
         ]),
 
-        // Pinned runner package, resolved for the instance architecture.
+        // Pinned runner package. The RPMs are named after `uname -m`
+        // (`x86_64`, `aarch64`), unlike the binaries (`amd64`, `arm64`), and
+        // the runner requires the helper images package of the same version.
         gitlabrunner: new InitConfig([
           InitCommand.shellCommand(
             [
-              'ARCH=$(uname -m)',
-              'case "$ARCH" in x86_64) ARCH=amd64;; aarch64) ARCH=arm64;; esac',
-              `curl -sSfL "https://gitlab-runner-downloads.s3.amazonaws.com/v${runnerVersion}/rpm/gitlab-runner_$ARCH.rpm" --output /tmp/gitlab-runner.rpm`,
-              'rpm -q gitlab-runner || rpm -i /tmp/gitlab-runner.rpm',
-            ].join(' && '),
+              `RPM_URL="https://gitlab-runner-downloads.s3.amazonaws.com/v${runnerVersion}/rpm";`,
+              'rpm -q gitlab-runner || {',
+              'curl -sSfL "$RPM_URL/gitlab-runner-helper-images.rpm" --output /tmp/gitlab-runner-helper-images.rpm &&',
+              'curl -sSfL "$RPM_URL/gitlab-runner_$(uname -m).rpm" --output /tmp/gitlab-runner.rpm &&',
+              'dnf install -y /tmp/gitlab-runner-helper-images.rpm /tmp/gitlab-runner.rpm;',
+              '}',
+            ].join(' '),
           ),
         ]),
 
