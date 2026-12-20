@@ -1,5 +1,14 @@
 # @dmoove/cdk-gitlab-runner
 
+## 0.1.1
+
+### Patch Changes
+
+- [#105](https://github.com/dmoove/cdk-gitlab-runner/pull/105) [`9bbc5ba`](https://github.com/dmoove/cdk-gitlab-runner/commit/9bbc5ba08d830e8cb9f68e102dff884dd6c4a251) Thanks [@yanu23](https://github.com/yanu23)! - Fix the runner installation of the Docker executor on EC2: download the RPM
+  named after `uname -m` (`aarch64`, `x86_64`) instead of `arm64`/`amd64`, which
+  does not exist (403), and install it together with the required
+  `gitlab-runner-helper-images` package through `dnf`.
+
 ## 0.1.0
 
 ### Minor Changes
