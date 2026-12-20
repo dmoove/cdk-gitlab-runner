@@ -75,6 +75,8 @@ export const DEFAULT_INSTANCE_READY_COMMAND =
  *
  * It writes `config.toml` with the runner token from the secret, installs
  * the fleeting plugin and replaces itself with the runner process.
+ *
+ * @internal
  */
 export const MANAGER_START_SCRIPT = [
   'set -eu',
@@ -90,6 +92,8 @@ export const MANAGER_START_SCRIPT = [
  * SIGTERM, which makes the runner abort running jobs. dumb-init (part of
  * the official runner image) rewrites it to SIGQUIT, the graceful shutdown
  * that lets jobs finish within the stop timeout.
+ *
+ * @internal
  */
 export const MANAGER_ENTRY_POINT = [
   '/usr/bin/dumb-init',
@@ -573,6 +577,8 @@ export class DockerAutoscalerExecutor extends Construct {
 
 /**
  * Validates the capacity settings of a Docker Autoscaler executor.
+ *
+ * @internal
  */
 export function validateDockerAutoscalerProps(
   props: DockerAutoscalerExecutorAttributes,

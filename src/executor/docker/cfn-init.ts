@@ -23,6 +23,8 @@ import {
  * Bootstrap script shipped in `assets/scripts`. The path resolves from
  * `src/` and `lib/` alike; the file is inlined into the CloudFormation Init
  * metadata, so no S3 asset is needed.
+ *
+ * @internal
  */
 export const START_RUNNER_SCRIPT = join(
   __dirname,
@@ -36,6 +38,8 @@ export const START_RUNNER_SCRIPT = join(
 
 /**
  * Properties for {@link GlCfnInit.createInit}.
+ *
+ * @internal
  */
 export interface GlCfnInitProps {
   /** Generated runner configuration written to `config.toml`. */
@@ -59,6 +63,8 @@ export interface GlCfnInitProps {
 /**
  * Builds the CloudFormation Init that turns an Amazon Linux 2023 instance
  * into a registered GitLab runner with the Docker executor.
+ *
+ * @internal
  */
 export class GlCfnInit {
   /**

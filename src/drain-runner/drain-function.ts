@@ -12,6 +12,8 @@ import { Construct } from 'constructs';
  * The bundle is produced by `npm run bundle` into `<package>/lambda/drain`
  * and shipped with the npm package. The path resolves identically from
  * `src/` (tests) and `lib/` (compiled output).
+ *
+ * @internal
  */
 export const DRAIN_LAMBDA_DIR = join(__dirname, '..', '..', 'lambda', 'drain');
 

@@ -5,9 +5,7 @@
     "esModuleInterop": true,
     "inlineSourceMap": true,
     "inlineSources": true,
-    "lib": [
-      "es2022"
-    ],
+    "lib": ["es2022"],
     "module": "CommonJS",
     "noEmitOnError": false,
     "noFallthroughCasesInSwitch": true,
@@ -26,12 +24,6 @@
     "rootDir": "src",
     "skipLibCheck": true
   },
-  "include": [
-    "src/**/*.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    "src/**/lambda/**",
-    "src/lambda-common/**"
-  ]
+  "include": ["src/**/*.ts"],
+  "exclude": ["node_modules", "src/**/lambda/**", "src/lambda-common/**"]
 }
