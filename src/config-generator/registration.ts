@@ -56,6 +56,8 @@ export interface RunnerRegistration {
  * @param defaults - account id and region of the stack
  * @param tags - GitLab runner tags of the executor
  * @param registration - registration whose `tag_list` is merged
+ *
+ * @internal
  */
 export function buildRunnerTagList(
   defaults: { readonly account: string; readonly region: string },
@@ -76,6 +78,8 @@ export function buildRunnerTagList(
 
 /**
  * Validates that the registration names the group or project it needs.
+ *
+ * @internal
  */
 export function validateRunnerRegistration(
   registration: RunnerRegistration,

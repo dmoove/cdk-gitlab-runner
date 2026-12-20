@@ -1,5 +1,10 @@
 {
   "name": "@dmoove/cdk-gitlab-runner",
+  "description": "AWS CDK constructs that deploy autoscaling GitLab runners on AWS (Docker executor on EC2 and Docker Autoscaler on ECS Fargate).",
+  "homepage": "https://github.com/dmoove/cdk-gitlab-runner#readme",
+  "bugs": {
+    "url": "https://github.com/dmoove/cdk-gitlab-runner/issues"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/dmoove/cdk-gitlab-runner"
@@ -130,5 +135,9 @@
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
-  ]
+  ],
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

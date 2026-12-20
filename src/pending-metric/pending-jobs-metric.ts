@@ -12,6 +12,8 @@ import { Construct } from 'constructs';
  * Directory that holds the bundled pending jobs handler.
  *
  * Produced by `npm run bundle` into `<package>/lambda/pending-jobs`.
+ *
+ * @internal
  */
 export const PENDING_JOBS_LAMBDA_DIR = join(
   __dirname,

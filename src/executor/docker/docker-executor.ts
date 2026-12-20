@@ -230,6 +230,8 @@ export class DockerExecutor extends Construct implements IDockerExecutor {
 
 /**
  * Validates the capacity settings of an autoscaling executor.
+ *
+ * @internal
  */
 export function validateAutoScalingConfig(config: AutoScalingConfig) {
   if (config.minCapacity < 0) {
@@ -259,6 +261,8 @@ export function validateAutoScalingConfig(config: AutoScalingConfig) {
  *
  * @param volumeSize - The size of the root EBS volume in GiB.
  * @returns An array of block devices.
+ *
+ * @internal
  */
 export function getAsg2BlockDevices(
   volumeSize: number = DEFAULT_VOLUME_SIZE,
@@ -273,6 +277,8 @@ export function getAsg2BlockDevices(
  *
  * @param volumeSize - The size of the root EBS volume in GiB.
  * @returns An array of block devices.
+ *
+ * @internal
  */
 export function getEc2BlockDevices(
   volumeSize: number = DEFAULT_VOLUME_SIZE,
@@ -309,6 +315,8 @@ function getEbsDevices<EbsDevices extends asg_BlockDevice | ec2_BlockDevice>(
  *
  * @param scope - The construct scope.
  * @param props - The properties for initializing the Docker Executor instance.
+ *
+ * @internal
  */
 export function setupCfnInit(scope: Construct, props: BaseDockerExecutorProps) {
   return GlCfnInit.createInit(scope, {

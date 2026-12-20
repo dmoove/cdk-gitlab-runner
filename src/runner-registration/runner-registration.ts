@@ -14,6 +14,8 @@ import {
  * Directory that holds the bundled registration handler.
  *
  * Produced by `npm run bundle` into `<package>/lambda/runner-registration`.
+ *
+ * @internal
  */
 export const RUNNER_REGISTRATION_LAMBDA_DIR = join(
   __dirname,
