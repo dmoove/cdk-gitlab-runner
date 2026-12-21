@@ -3,6 +3,7 @@ import { Construct } from 'constructs';
 import { GlCfnInit } from './cfn-init';
 import {
   BaseDockerExecutorProps,
+  DEFAULT_SIGNAL_TIMEOUT,
   getEc2BlockDevices,
   setupCfnInit,
 } from './docker-executor';
@@ -28,6 +29,10 @@ export class DockerExecutorInstance extends Instance {
       vpc: props.vpcConfig.vpc,
       vpcSubnets: props.vpcConfig.vpcSubnets,
       init: setupCfnInit(scope, props),
+      initOptions: {
+        timeout: props.signalTimeout ?? DEFAULT_SIGNAL_TIMEOUT,
+      },
+      associatePublicIpAddress: props.associatePublicIpAddress,
       requireImdsv2: true,
     });
 

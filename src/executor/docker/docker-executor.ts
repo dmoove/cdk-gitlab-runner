@@ -30,6 +30,12 @@ import { DockerExecutorInstance } from './single-instance';
 export const DEFAULT_VOLUME_SIZE = 80;
 
 /**
+ * Default time CloudFormation waits for the bootstrap of an instance. The
+ * bootstrap takes 3 to 4 minutes on a `t4g.medium`.
+ */
+export const DEFAULT_SIGNAL_TIMEOUT = Duration.minutes(15);
+
+/**
  * Network placement of the executor instances.
  */
 export interface VpcConfig {
@@ -129,6 +135,25 @@ export interface BaseDockerExecutorProps extends ExecutorProps {
    * @default Duration.minutes(60)
    */
   readonly maxDrainDuration?: Duration;
+
+  /**
+   * How long CloudFormation waits for the bootstrap of an instance
+   * (Docker, the runner packages and the runner registration) to signal
+   * success before it fails the deployment.
+   *
+   * @default DEFAULT_SIGNAL_TIMEOUT
+   */
+  readonly signalTimeout?: Duration;
+
+  /**
+   * Give the instances a public IPv4 address. Needed in public subnets
+   * whose `mapPublicIpOnLaunch` is disabled and that have no NAT gateway:
+   * without an address the instances cannot reach GitLab, the runner
+   * downloads or Session Manager. Requires public subnets in `vpcConfig`.
+   *
+   * @default - the subnet's `mapPublicIpOnLaunch` setting
+   */
+  readonly associatePublicIpAddress?: boolean;
 }
 
 export interface DockerExecutorProps extends BaseDockerExecutorProps {

@@ -2,6 +2,9 @@ name: release
 on:
   push:
     branches: [main]
+  # Started by the runner-version workflow, whose merge to main does not
+  # trigger the push event.
+  workflow_dispatch:
 
 concurrency:
   group: release

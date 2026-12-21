@@ -183,6 +183,21 @@ export interface DockerExecutorAttributes {
    * @default Duration.minutes(60)
    */
   readonly maxDrainDuration?: Duration;
+  /**
+   * How long CloudFormation waits for the bootstrap of an instance to
+   * signal success before it fails the deployment.
+   *
+   * @default DEFAULT_SIGNAL_TIMEOUT (15 minutes)
+   */
+  readonly signalTimeout?: Duration;
+  /**
+   * Give the instances a public IPv4 address, for public subnets whose
+   * `mapPublicIpOnLaunch` is disabled. Requires public subnets in
+   * `vpcConfig`.
+   *
+   * @default - the subnet's `mapPublicIpOnLaunch` setting
+   */
+  readonly associatePublicIpAddress?: boolean;
 }
 
 export interface IGitLabRunner {
@@ -332,6 +347,8 @@ export class GitLabRunner extends Construct implements IGitLabRunner {
       tags: props.tags,
       volumeSize: props.volumeSize,
       maxDrainDuration: props.maxDrainDuration,
+      signalTimeout: props.signalTimeout,
+      associatePublicIpAddress: props.associatePublicIpAddress,
       tokenSecret: this.tokenSecret,
       gitlabUrl: this.gitlabUrl,
       cacheBucket: this.cacheBucket,

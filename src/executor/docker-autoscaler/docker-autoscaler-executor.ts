@@ -64,6 +64,15 @@ import { VpcConfig, getEc2BlockDevices } from '../docker/docker-executor';
 export const DEFAULT_FLEETING_PLUGIN = 'aws:1';
 
 /**
+ * Runner manager image of a runner version on Docker Hub.
+ *
+ * @internal
+ */
+export function defaultManagerImage(runnerVersion: string): string {
+  return `gitlab/gitlab-runner:alpine-v${runnerVersion}`;
+}
+
+/**
  * Command that marks a new instance as ready: cloud-init (which installs
  * Docker through the user data) has finished and the Docker daemon answers.
  */
@@ -482,9 +491,7 @@ export class DockerAutoscalerExecutor extends Construct {
     this.taskDefinition.addContainer('Runner', {
       image:
         props.managerImage ??
-        ContainerImage.fromRegistry(
-          `gitlab/gitlab-runner:alpine-v${runnerVersion}`,
-        ),
+        ContainerImage.fromRegistry(defaultManagerImage(runnerVersion)),
       entryPoint: MANAGER_ENTRY_POINT,
       command: [MANAGER_START_SCRIPT],
       environment: {
