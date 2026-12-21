@@ -1,5 +1,6 @@
 import { join } from 'path';
 import { CustomResource, Duration, Stack } from 'aws-cdk-lib';
+import { IVpc, SubnetSelection } from 'aws-cdk-lib/aws-ec2';
 import { IKey } from 'aws-cdk-lib/aws-kms';
 import { Architecture, Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { ISecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
@@ -49,6 +50,22 @@ export interface GitLabRunnerRegistrationProps {
    * @default - the AWS managed key of Secrets Manager
    */
   readonly encryptionKey?: IKey;
+  /**
+   * VPC of the registration Lambda. Use it when GitLab is only reachable
+   * from inside the VPC. The subnets need a route to GitLab and to Secrets
+   * Manager (NAT gateway or VPC endpoints): a Lambda function never gets a
+   * public IP, so public subnets do not work.
+   *
+   * @default - the Lambda runs outside a VPC and reaches GitLab over the
+   * internet
+   */
+  readonly vpc?: IVpc;
+  /**
+   * Subnets of the registration Lambda. Only used with `vpc`.
+   *
+   * @default - the private subnets of `vpc`
+   */
+  readonly vpcSubnets?: SubnetSelection;
 }
 
 /**
@@ -89,6 +106,8 @@ export class GitLabRunnerRegistration extends Construct {
       architecture: Architecture.ARM_64,
       timeout: Duration.minutes(1),
       description: 'Creates and deletes a GitLab runner for CloudFormation',
+      vpc: props.vpc,
+      vpcSubnets: props.vpc ? props.vpcSubnets : undefined,
     });
     props.accessTokenSecret.grantRead(onEvent);
     props.accessTokenSecret.encryptionKey?.grantDecrypt(onEvent);

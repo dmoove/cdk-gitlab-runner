@@ -172,6 +172,20 @@ export interface BaseDockerExecutorProps extends ExecutorProps {
   readonly associatePublicIpAddress?: boolean;
 
   /**
+   * Run the Lambda that creates and deletes the runner in the VPC of the
+   * executor, in these subnets. Needed when GitLab is only reachable from
+   * inside the VPC. The subnets need a route to GitLab and to Secrets
+   * Manager (NAT gateway or VPC endpoints); public subnets do not work,
+   * because a Lambda function gets no public IP.
+   * Only used by the single instance executor; the instances of the
+   * autoscaling executor create their runners themselves.
+   *
+   * @default - the Lambda runs outside the VPC and reaches GitLab over the
+   * internet
+   */
+  readonly registrationSubnets?: SubnetSelection;
+
+  /**
    * Ship the bootstrap logs of the instances (`cloud-init-output.log`,
    * `cfn-init.log` and `cfn-init-cmd.log`) to a CloudWatch log group, in
    * log streams named `<instance id>/<file>`. When the bootstrap fails,

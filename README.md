@@ -167,8 +167,7 @@ GitLab ◄── job polling ── runner manager (ECS Fargate, 0.25 vCPU / 0.5
   to reach GitLab, Docker Hub and `registry.gitlab.com` (plugin download).
   Use private subnets with a NAT gateway, or public subnets with
   `assignPublicIp: true` for the manager (instances get a public IP from
-  the subnet setting). The registration Lambda calls the GitLab API from
-  outside the VPC, so GitLab must be reachable from the internet.
+  the subnet setting). The registration Lambda calls the GitLab API from outside the VPC, so GitLab must be reachable from the internet, unless `registrationSubnets` places it in the VPC.
 - **Costs.** The always-on part is the Fargate task (roughly 8 to 10 USD
   per month on arm64 in `eu-central-1`) and its CloudWatch logs. EC2
   instances only run while jobs run, plus the idle time of
@@ -185,7 +184,10 @@ GitLab ◄── job polling ── runner manager (ECS Fargate, 0.25 vCPU / 0.5
   instance type, image or configuration) keeps the runner, changing the
   registration creates a new runner and deletes the old one, and
   `cdk destroy` deletes it from GitLab. The registration Lambda runs outside
-  the VPC, so GitLab must be reachable from the internet. Every instance of
+  the VPC by default, so GitLab must be reachable from the internet. For a
+  GitLab that is only reachable from the VPC, set `registrationSubnets`:
+  the Lambda then runs in those subnets of the executor's VPC, which need a
+  route to GitLab and Secrets Manager (NAT gateway or VPC endpoints). Every instance of
   an autoscaling executor still creates its own runner at boot with the
   access token, tags itself with `RunnerId` and deletes the runner when it
   is drained.

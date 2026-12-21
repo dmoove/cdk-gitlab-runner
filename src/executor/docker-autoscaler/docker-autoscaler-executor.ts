@@ -10,6 +10,7 @@ import {
   LaunchTemplate,
   Port,
   SecurityGroup,
+  SubnetSelection,
   UserData,
 } from 'aws-cdk-lib/aws-ec2';
 import {
@@ -249,6 +250,18 @@ export interface DockerAutoscalerExecutorAttributes {
    */
   readonly managerCpuArchitecture?: CpuArchitecture;
   /**
+   * Run the Lambda that creates and deletes the runner in the VPC of the
+   * executor, in these subnets. Needed when GitLab is only reachable from
+   * inside the VPC. The subnets need a route to GitLab and to Secrets
+   * Manager (NAT gateway or VPC endpoints); public subnets do not work,
+   * because a Lambda function gets no public IP.
+   *
+   * @default - the Lambda runs outside the VPC and reaches GitLab over the
+   * internet
+   */
+  readonly registrationSubnets?: SubnetSelection;
+
+  /**
    * Retention of the runner manager logs.
    *
    * @default RetentionDays.ONE_MONTH
@@ -453,6 +466,8 @@ export class DockerAutoscalerExecutor extends Construct {
     this.registration = new GitLabRunnerRegistration(this, 'Registration', {
       accessTokenSecret: props.tokenSecret,
       gitlabUrl: props.gitlabUrl,
+      vpc: props.registrationSubnets ? vpc : undefined,
+      vpcSubnets: props.registrationSubnets,
       registration: {
         ...registration,
         tagList: buildRunnerTagList(stack, props.tags, registration),

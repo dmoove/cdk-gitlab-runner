@@ -264,6 +264,29 @@ describe('DockerAutoscalerExecutor', () => {
     template.resourceCountIs('AWS::SecretsManager::Secret', 2);
   });
 
+  test('runs the registration Lambda in the VPC when requested', () => {
+    runner().addDockerAutoscalerExecutor({
+      ...props(),
+      registrationSubnets: { subnetType: SubnetType.PRIVATE_WITH_EGRESS },
+    });
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.objectLike({ SubnetIds: Match.anyValue() }),
+    });
+  });
+
+  test('runs the registration Lambda outside the VPC by default', () => {
+    runner().addDockerAutoscalerExecutor(props());
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.absent(),
+    });
+  });
+
   test('supports spot and several instance types', () => {
     runner().addDockerAutoscalerExecutor({
       ...props(),

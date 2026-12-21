@@ -51,6 +51,8 @@ export class DockerExecutorInstance extends Instance {
     const runner = new GitLabRunnerRegistration(scope, `${id}Registration`, {
       accessTokenSecret: props.tokenSecret,
       gitlabUrl: props.gitlabUrl,
+      vpc: props.registrationSubnets ? props.vpcConfig.vpc : undefined,
+      vpcSubnets: props.registrationSubnets,
       registration: {
         ...registration,
         tagList: buildRunnerTagList(Stack.of(scope), props.tags, registration),

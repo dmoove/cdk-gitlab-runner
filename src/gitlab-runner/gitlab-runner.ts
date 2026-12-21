@@ -1,5 +1,9 @@
 import { Duration } from 'aws-cdk-lib';
-import { IMachineImage, InstanceType } from 'aws-cdk-lib/aws-ec2';
+import {
+  IMachineImage,
+  InstanceType,
+  SubnetSelection,
+} from 'aws-cdk-lib/aws-ec2';
 import { IKey, Key } from 'aws-cdk-lib/aws-kms';
 import { RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
@@ -205,6 +209,19 @@ export interface DockerExecutorAttributes {
    */
   readonly associatePublicIpAddress?: boolean;
   /**
+   * Run the Lambda that creates and deletes the runner in the VPC of the
+   * executor, in these subnets. Needed when GitLab is only reachable from
+   * inside the VPC. The subnets need a route to GitLab and to Secrets
+   * Manager (NAT gateway or VPC endpoints); public subnets do not work,
+   * because a Lambda function gets no public IP.
+   * Only used by the single instance executor.
+   *
+   * @default - the Lambda runs outside the VPC and reaches GitLab over the
+   * internet
+   */
+  readonly registrationSubnets?: SubnetSelection;
+
+  /**
    * Ship the bootstrap logs of the instances to a CloudWatch log group that
    * outlives a failed deployment.
    *
@@ -368,6 +385,7 @@ export class GitLabRunner extends Construct implements IGitLabRunner {
       maxDrainDuration: props.maxDrainDuration,
       signalTimeout: props.signalTimeout,
       associatePublicIpAddress: props.associatePublicIpAddress,
+      registrationSubnets: props.registrationSubnets,
       bootstrapLogs: props.bootstrapLogs,
       logRetention: props.logRetention,
       tokenSecret: this.tokenSecret,

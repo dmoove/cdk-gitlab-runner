@@ -299,6 +299,37 @@ describe('DockerExecutor', () => {
     );
   });
 
+  test('runs the registration Lambda in the given subnets of the VPC', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+      registrationSubnets: { subnetType: SubnetType.PRIVATE_WITH_EGRESS },
+    });
+
+    template = Template.fromStack(stack);
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.objectLike({
+        SubnetIds: vpc.privateSubnets.map((subnet) => ({
+          Ref: stack.getLogicalId(subnet.node.defaultChild as CfnElement),
+        })),
+      }),
+    });
+  });
+
+  test('runs the registration Lambda outside the VPC by default', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+
+    template = Template.fromStack(stack);
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.absent(),
+    });
+  });
+
   test('lets the autoscaling instances create their own runners', () => {
     const executor = new DockerExecutor(stack, 'Group', {
       ...baseProps,

@@ -10,7 +10,7 @@ runner, and `cdk destroy` deletes it from GitLab. `DockerExecutor.registration`
 and `DockerExecutorInstance.registration` expose it.
 
 The registration Lambda runs outside the VPC, so GitLab must be reachable
-from the internet. Updating replaces the instance once; the runner it
+from the internet, unless `registrationSubnets` places it in the VPC. Updating replaces the instance once; the runner it
 created at boot stays in GitLab and must be deleted by hand.
 
 The autoscaling Docker executor is unchanged: every instance creates its own
