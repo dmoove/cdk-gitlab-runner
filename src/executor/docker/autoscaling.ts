@@ -1,4 +1,3 @@
-import { Duration } from 'aws-cdk-lib';
 import {
   AutoScalingGroup,
   Signals,
@@ -11,6 +10,7 @@ import { DrainStateMachine } from '../../drain-runner';
 import { GlCfnInit } from './cfn-init';
 import {
   BaseDockerExecutorProps,
+  DEFAULT_SIGNAL_TIMEOUT,
   getAsg2BlockDevices,
   setupCfnInit,
 } from './docker-executor';
@@ -63,6 +63,7 @@ export class DockerExecutorAutoscaling extends AutoScalingGroup {
       userData: UserData.forLinux(),
       blockDevices: getAsg2BlockDevices(props.volumeSize),
       requireImdsv2: true,
+      associatePublicIpAddress: props.associatePublicIpAddress,
     });
 
     super(scope, id, {
@@ -72,7 +73,7 @@ export class DockerExecutorAutoscaling extends AutoScalingGroup {
       vpc: props.vpcConfig.vpc,
       vpcSubnets: props.vpcConfig.vpcSubnets,
       signals: Signals.waitForMinCapacity({
-        timeout: Duration.minutes(15),
+        timeout: props.signalTimeout ?? DEFAULT_SIGNAL_TIMEOUT,
       }),
       newInstancesProtectedFromScaleIn: false,
       updatePolicy: UpdatePolicy.rollingUpdate({

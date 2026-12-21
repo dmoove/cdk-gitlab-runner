@@ -1,6 +1,11 @@
-import { App, Stack } from 'aws-cdk-lib';
+import { App, Duration, Stack } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { InstanceType, MachineImage, Vpc } from 'aws-cdk-lib/aws-ec2';
+import {
+  InstanceType,
+  MachineImage,
+  SubnetType,
+  Vpc,
+} from 'aws-cdk-lib/aws-ec2';
 import { ISecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import {
   DockerExecutor,
@@ -95,6 +100,105 @@ describe('DockerExecutor', () => {
       LaunchTemplateData: { MetadataOptions: { HttpTokens: 'required' } },
     });
     template.resourceCountIs('AWS::StepFunctions::StateMachine', 0);
+  });
+
+  test('waits 15 minutes for the bootstrap signal by default', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+    new DockerExecutor(stack, 'Group', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
+    });
+
+    template = Template.fromStack(stack);
+
+    template.hasResource('AWS::EC2::Instance', {
+      CreationPolicy: { ResourceSignal: { Count: 1, Timeout: 'PT15M' } },
+    });
+    template.hasResource('AWS::AutoScaling::AutoScalingGroup', {
+      CreationPolicy: {
+        ResourceSignal: Match.objectLike({ Timeout: 'PT15M' }),
+      },
+    });
+  });
+
+  test('applies a custom signal timeout', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+      signalTimeout: Duration.minutes(30),
+    });
+    new DockerExecutor(stack, 'Group', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
+      signalTimeout: Duration.minutes(30),
+    });
+
+    template = Template.fromStack(stack);
+
+    template.hasResource('AWS::EC2::Instance', {
+      CreationPolicy: { ResourceSignal: { Count: 1, Timeout: 'PT30M' } },
+    });
+    template.hasResource('AWS::AutoScaling::AutoScalingGroup', {
+      CreationPolicy: {
+        ResourceSignal: Match.objectLike({ Timeout: 'PT30M' }),
+      },
+    });
+  });
+
+  test('associates a public IP address when requested', () => {
+    const publicSubnets = { subnetType: SubnetType.PUBLIC };
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      vpcConfig: { vpc, vpcSubnets: publicSubnets },
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+      associatePublicIpAddress: true,
+    });
+    new DockerExecutor(stack, 'Group', {
+      ...baseProps,
+      vpcConfig: { vpc, vpcSubnets: publicSubnets },
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
+      associatePublicIpAddress: true,
+    });
+
+    template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::EC2::Instance', {
+      NetworkInterfaces: [
+        Match.objectLike({
+          AssociatePublicIpAddress: true,
+          DeviceIndex: '0',
+          GroupSet: Match.anyValue(),
+          SubnetId: Match.anyValue(),
+        }),
+      ],
+      SubnetId: Match.absent(),
+      SecurityGroupIds: Match.absent(),
+    });
+    template.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({
+        NetworkInterfaces: [{ AssociatePublicIpAddress: true, DeviceIndex: 0 }],
+      }),
+    });
+  });
+
+  test('leaves the public IP address to the subnet by default', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+
+    template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::EC2::Instance', {
+      NetworkInterfaces: Match.absent(),
+      SubnetId: Match.anyValue(),
+    });
   });
 
   test('writes config, registration and bootstrap script into cfn-init', () => {

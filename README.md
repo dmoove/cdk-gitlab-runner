@@ -178,6 +178,11 @@ GitLab ◄── job polling ── runner manager (ECS Fargate, 0.25 vCPU / 0.5
   helper and a pinned GitLab runner version on Amazon Linux 2023 (x86_64 or
   arm64), writes `config.toml`, creates a runner through
   `POST /api/v4/user/runners` and tags the instance with `RunnerId`.
+  CloudFormation waits up to `signalTimeout` (default 15 minutes) for the
+  bootstrap to finish; it takes 3 to 4 minutes on a `t4g.medium`.
+- **Network.** The instances need outbound internet access to reach
+  GitLab, the runner downloads and the AWS APIs. In public subnets with
+  `mapPublicIpOnLaunch` disabled, set `associatePublicIpAddress: true`.
 - **Executors.** Every `addDockerExecutor()` call gets its own
   `config.toml`, so executors can differ in tags, images and instance
   types. Runner tags always include the account id, region, `docker` and
