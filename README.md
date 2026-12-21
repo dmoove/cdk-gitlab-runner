@@ -28,8 +28,10 @@ npm install @dmoove/cdk-gitlab-runner
 
 ## GitLab access token
 
-The runners are created through the GitLab API when an instance boots.
-Create a personal, group or project access token with the scopes
+The runners are created through the GitLab API: at deploy time for the
+single instance and the Docker Autoscaler executors, when an instance boots
+for the autoscaling Docker executor. Create a personal, group or project
+access token with the scopes
 `create_runner`, `manage_runner` and `read_api` and store it in AWS Secrets
 Manager as a JSON document:
 
@@ -37,9 +39,12 @@ Manager as a JSON document:
 { "PrivateToken": "glpat-..." }
 ```
 
-The token is used by the instances to create their runner, by the drain
-Lambda to pause and delete runners, and by the optional pending jobs metric
-to read job queues.
+The token is used by the registration Lambda to create and delete the
+runners of the single instance and Docker Autoscaler executors, by the
+instances of an autoscaling Docker executor to create their runner, by the
+drain Lambda to pause and delete those runners, and by the optional pending
+jobs metric to read job queues. Single instances and the runner manager only
+receive the authentication token of their own runner.
 
 ## Example
 
@@ -173,12 +178,32 @@ GitLab ◄── job polling ── runner manager (ECS Fargate, 0.25 vCPU / 0.5
 
 ## How it works (Docker executor)
 
+- **Runner registration.** A single instance gets its runner at deploy
+  time from the same custom resource as the Docker Autoscaler executor
+  (`GitLabRunnerRegistration`): the runner token is stored in a dedicated
+  secret, and the instance reads only that secret. A replaced instance (new
+  instance type, image or configuration) keeps the runner, changing the
+  registration creates a new runner and deletes the old one, and
+  `cdk destroy` deletes it from GitLab. The registration Lambda runs outside
+  the VPC, so GitLab must be reachable from the internet. Every instance of
+  an autoscaling executor still creates its own runner at boot with the
+  access token, tags itself with `RunnerId` and deletes the runner when it
+  is drained.
 - **Bootstrap.** CloudFormation Init installs Docker, the ECR credential
   helper and a pinned GitLab runner version on Amazon Linux 2023 (x86_64 or
-  arm64), writes `config.toml`, creates a runner through
-  `POST /api/v4/user/runners` and tags the instance with `RunnerId`.
+  arm64), writes `config.toml` with the runner token and starts the runner.
   CloudFormation waits up to `signalTimeout` (default 15 minutes) for the
   bootstrap to finish; it takes 3 to 4 minutes on a `t4g.medium`.
+- **Bootstrap logs.** The CloudWatch agent ships `cloud-init-output.log`,
+  `cfn-init.log` and `cfn-init-cmd.log` to the log group
+  `bootstrapLogGroup` (log streams `<instance id>/<file>`, retention
+  `logRetention`, default one month). When the bootstrap fails,
+  CloudFormation rolls back and terminates the instance, but the log group
+  is retained and the logs stay readable. Disable it with
+  `bootstrapLogs: false`. To inspect a failed instance itself, deploy with
+  `cdk deploy --no-rollback`: the instance keeps running and can be
+  reached through Session Manager if its role allows it
+  (`AmazonSSMManagedInstanceCore`).
 - **Machine image.** Without `machineImage` the instances use the latest
   Amazon Linux 2023 for the architecture of `instanceType`, resolved by EC2
   at launch. A new Amazon Linux release therefore does not replace a

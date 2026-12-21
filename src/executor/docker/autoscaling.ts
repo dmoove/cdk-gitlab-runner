@@ -5,6 +5,7 @@ import {
 } from 'aws-cdk-lib/aws-autoscaling';
 import { LaunchTemplate, UserData } from 'aws-cdk-lib/aws-ec2';
 import { Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import { ILogGroup } from 'aws-cdk-lib/aws-logs';
 import { Construct } from 'constructs';
 import { DrainStateMachine } from '../../drain-runner';
 import { GlCfnInit } from './cfn-init';
@@ -45,6 +46,8 @@ export type DockerExecutorAutoscalingProps = BaseDockerExecutorProps;
 export class DockerExecutorAutoscaling extends AutoScalingGroup {
   /** State machine that drains runners before termination. */
   readonly drainStateMachine: DrainStateMachine;
+  /** Log group with the bootstrap logs, unless disabled. */
+  readonly bootstrapLogGroup?: ILogGroup;
 
   constructor(
     scope: Construct,
@@ -54,6 +57,19 @@ export class DockerExecutorAutoscaling extends AutoScalingGroup {
     const minCapacity = props.autoscalingConfig?.minCapacity ?? 1;
     const maxCapacity = props.autoscalingConfig?.maxCapacity ?? 5;
 
+    const userData = UserData.forLinux();
+    const bootstrapLogGroup =
+      props.bootstrapLogs === false
+        ? undefined
+        : GlCfnInit.createBootstrapLogGroup(
+            scope,
+            `${id}BootstrapLogs`,
+            props.logRetention,
+          );
+    if (bootstrapLogGroup) {
+      GlCfnInit.addBootstrapLogging(userData, bootstrapLogGroup);
+    }
+
     const launchTemplate = new LaunchTemplate(scope, `${id}LaunchTemplate`, {
       instanceType: props.instanceType,
       machineImage:
@@ -62,7 +78,7 @@ export class DockerExecutorAutoscaling extends AutoScalingGroup {
         assumedBy: new ServicePrincipal('ec2.amazonaws.com'),
         description: 'Instance role of the GitLab runner executor',
       }),
-      userData: UserData.forLinux(),
+      userData,
       blockDevices: getAsg2BlockDevices(props.volumeSize),
       requireImdsv2: true,
       associatePublicIpAddress: props.associatePublicIpAddress,
@@ -88,6 +104,11 @@ export class DockerExecutorAutoscaling extends AutoScalingGroup {
 
     GlCfnInit.addAwsCfnBootstrap(this);
     this.applyCloudFormationInit(setupCfnInit(scope, props));
+
+    this.bootstrapLogGroup = bootstrapLogGroup;
+    if (bootstrapLogGroup) {
+      GlCfnInit.grantBootstrapLogging(bootstrapLogGroup, this.role);
+    }
 
     this.drainStateMachine = new DrainStateMachine(this, 'DrainStateMachine', {
       autoScalingGroup: this,

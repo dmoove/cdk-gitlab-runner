@@ -1,21 +1,25 @@
 #!/bin/bash
 #
-# Creates a GitLab runner for this EC2 instance and writes its
-# authentication token into /etc/gitlab-runner/config.toml.
+# Writes the authentication token of this instance's GitLab runner into
+# /etc/gitlab-runner/config.toml. Runs as root from cfn-init.
 #
-# Runs as root from cfn-init. Arguments:
-#   $1  ARN of the Secrets Manager secret ({"PrivateToken": "<access token>"})
-#   $2  GitLab base URL, e.g. https://gitlab.com/
+# Runner created at deploy time (single instance executor):
+#   start.sh --runner-token <secret ARN> <runner id>
+#   Reads the runner token from the secret ({"token": "glrt-...", "id": 42})
+#   that the GitLabRunnerRegistration custom resource filled. The instance
+#   needs no access token and creates no runner.
 #
-# Reads /etc/gitlab-runner/registration.json (request body for
-# POST /api/v4/user/runners, written by CloudFormation Init) and tags the
-# instance with RunnerId=<runner id> so the drain Lambda can find the runner.
+# Runner per instance (autoscaling executor):
+#   start.sh <secret ARN> <GitLab base URL>
+#   Reads the access token ({"PrivateToken": "<access token>"}), creates a
+#   runner from /etc/gitlab-runner/registration.json (request body for
+#   POST /api/v4/user/runners, written by CloudFormation Init) and tags the
+#   instance with RunnerId=<runner id> so the drain Lambda can find it.
+#
 # The script is idempotent: a second run (cfn-init re-run, instance reboot)
 # exits early once the marker file exists.
 set -euo pipefail
 
-SECRET_ARN="$1"
-GITLAB_URL="${2%/}"
 CONFIG_DIR=/etc/gitlab-runner
 CONFIG_FILE="$CONFIG_DIR/config.toml"
 REGISTRATION_FILE="$CONFIG_DIR/registration.json"
@@ -25,6 +29,39 @@ if [ -f "$MARKER_FILE" ]; then
     echo "Runner already registered ($(cat "$MARKER_FILE")), nothing to do."
     exit 0
 fi
+
+if [ "${1:-}" = "--runner-token" ]; then
+    RUNNER_SECRET_ARN="$2"
+    EXPECTED_RUNNER_ID="$3"
+
+    if ! SECRET=$(aws secretsmanager get-secret-value \
+        --secret-id "$RUNNER_SECRET_ARN" --query SecretString --output text); then
+        echo "Failed to read the runner token from $RUNNER_SECRET_ARN" >&2
+        exit 1
+    fi
+    RUNNER_ID=$(echo "$SECRET" | jq -r '.id // empty')
+    RUNNER_TOKEN=$(echo "$SECRET" | jq -r '.token // empty')
+    if [ -z "$RUNNER_TOKEN" ]; then
+        echo "Secret $RUNNER_SECRET_ARN has no token field" >&2
+        exit 1
+    fi
+    # The custom resource writes the secret before CloudFormation creates
+    # the instance; a different id means the secret belongs to another
+    # runner.
+    if [ "$RUNNER_ID" != "$EXPECTED_RUNNER_ID" ]; then
+        echo "Secret $RUNNER_SECRET_ARN holds runner ${RUNNER_ID:-<none>}, expected $EXPECTED_RUNNER_ID" >&2
+        exit 1
+    fi
+
+    sed -i -e "s|{TOKEN}|$RUNNER_TOKEN|g" "$CONFIG_FILE"
+    chmod 600 "$CONFIG_FILE"
+    echo "$RUNNER_ID" > "$MARKER_FILE"
+    echo "Configured runner $RUNNER_ID."
+    exit 0
+fi
+
+SECRET_ARN="$1"
+GITLAB_URL="${2%/}"
 
 # Instance metadata (IMDSv2)
 IMDS_TOKEN=$(curl -sf -X PUT "http://169.254.169.254/latest/api/token" \

@@ -1,6 +1,7 @@
 import { Duration } from 'aws-cdk-lib';
 import { IMachineImage, InstanceType } from 'aws-cdk-lib/aws-ec2';
 import { IKey, Key } from 'aws-cdk-lib/aws-kms';
+import { RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { GitLabCacheBucket } from '../cache/cache-bucket';
@@ -87,7 +88,7 @@ export interface RunnerConfig {
    */
   readonly url?: string;
   /**
-   * Scope of the runners created for the instances.
+   * Scope of the runners.
    *
    * @default RunnerType.INSTANCE
    */
@@ -125,7 +126,8 @@ export interface RunnerConfig {
    */
   readonly maximumTimeout?: Duration;
   /**
-   * Description shown in GitLab. The instance id is appended.
+   * Description shown in GitLab. The instances of an autoscaling Docker
+   * executor append their instance id.
    *
    * @default - "<stack>/<executor>"
    */
@@ -202,6 +204,19 @@ export interface DockerExecutorAttributes {
    * @default - the subnet's `mapPublicIpOnLaunch` setting
    */
   readonly associatePublicIpAddress?: boolean;
+  /**
+   * Ship the bootstrap logs of the instances to a CloudWatch log group that
+   * outlives a failed deployment.
+   *
+   * @default true
+   */
+  readonly bootstrapLogs?: boolean;
+  /**
+   * How long the bootstrap logs are kept.
+   *
+   * @default RetentionDays.ONE_MONTH
+   */
+  readonly logRetention?: RetentionDays;
 }
 
 export interface IGitLabRunner {
@@ -353,6 +368,8 @@ export class GitLabRunner extends Construct implements IGitLabRunner {
       maxDrainDuration: props.maxDrainDuration,
       signalTimeout: props.signalTimeout,
       associatePublicIpAddress: props.associatePublicIpAddress,
+      bootstrapLogs: props.bootstrapLogs,
+      logRetention: props.logRetention,
       tokenSecret: this.tokenSecret,
       gitlabUrl: this.gitlabUrl,
       cacheBucket: this.cacheBucket,

@@ -256,18 +256,27 @@ describe('GitLabRunner', () => {
     });
     template = Template.fromStack(stack);
 
+    // The single instance executor creates its runner at deploy time.
+    const [resource] = Object.values(
+      template.findResources('Custom::GitLabRunnerRegistration'),
+    ) as { Properties: { Registration: unknown } }[];
+    const registration = JSON.stringify(
+      resource.Properties.Registration,
+    ).replace(/\\+"/g, '"');
+    expect(registration).toContain('"runner_type":"group_type"');
+    expect(registration).toContain('"group_id":7');
+    expect(registration).toContain('"run_untagged":true');
+    expect(registration).toContain('"locked":true');
+    expect(registration).toContain('"maximum_timeout":7200');
+    expect(registration).toContain('"gpu"');
+    expect(registration).toContain(
+      '"description":"TestStack/MyGitLabRunner/DockerExecutor"',
+    );
+
     const [instance] = Object.values(
       template.findResources('AWS::EC2::Instance'),
     ) as { Metadata: { 'AWS::CloudFormation::Init': unknown } }[];
-    const init = JSON.stringify(
-      instance.Metadata['AWS::CloudFormation::Init'],
-    ).replace(/\\+"/g, '"');
-    expect(init).toContain('"runner_type":"group_type"');
-    expect(init).toContain('"group_id":7');
-    expect(init).toContain('"run_untagged":true');
-    expect(init).toContain('"locked":true');
-    expect(init).toContain('"maximum_timeout":7200');
-    expect(init).toContain('"gpu"');
+    const init = JSON.stringify(instance.Metadata['AWS::CloudFormation::Init']);
     expect(init).toContain('v18.5.0/rpm');
   });
 
