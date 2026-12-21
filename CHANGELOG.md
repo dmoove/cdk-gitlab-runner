@@ -1,5 +1,20 @@
 # @dmoove/cdk-gitlab-runner
 
+## 0.3.0
+
+### Minor Changes
+
+- [#121](https://github.com/dmoove/cdk-gitlab-runner/pull/121) [`d7dcc01`](https://github.com/dmoove/cdk-gitlab-runner/commit/d7dcc0173b6171855cb27ecd4ca803e27645677d) Thanks [@yanu23](https://github.com/yanu23)! - Publish the library as a jsii module so it is listed on Construct Hub.
+
+  Breaking changes to make the API jsii-compatible:
+
+  - `RunnerRegistration` properties are camelCase (`runnerType`, `groupId`,
+    `projectId`, `runUntagged`, `tagList`, `accessLevel`, `maximumTimeout`,
+    `maintenanceNote`). The request sent to GitLab still uses the snake_case
+    API names.
+  - `GitLabConfig.addDockerAutoscaler(autoscaler, docker?)` takes the
+    autoscaler settings first.
+
 ## 0.2.0
 
 ### Minor Changes
