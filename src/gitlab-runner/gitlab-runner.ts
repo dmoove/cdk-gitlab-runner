@@ -404,14 +404,14 @@ export class GitLabRunner extends Construct implements IGitLabRunner {
   private createRegistration(executorId: string): RunnerRegistration {
     const config = this.runnerConfig;
     return {
-      runner_type: config.runnerType ?? RunnerType.INSTANCE,
-      group_id: config.groupId,
-      project_id: config.projectId,
+      runnerType: config.runnerType ?? RunnerType.INSTANCE,
+      groupId: config.groupId,
+      projectId: config.projectId,
       description: config.description ?? `${this.node.path}/${executorId}`,
-      run_untagged: config.runUntagged ?? false,
+      runUntagged: config.runUntagged ?? false,
       locked: config.locked ?? false,
-      access_level: config.accessLevel ?? RunnerAccessLevel.NOT_PROTECTED,
-      maximum_timeout: config.maximumTimeout?.toSeconds(),
+      accessLevel: config.accessLevel ?? RunnerAccessLevel.NOT_PROTECTED,
+      maximumTimeout: config.maximumTimeout?.toSeconds(),
     };
   }
 }

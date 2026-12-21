@@ -207,9 +207,9 @@ describe('DockerExecutor', () => {
       dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
       tags: ['build', ' '],
       registration: {
-        runner_type: RunnerType.GROUP,
-        group_id: 42,
-        run_untagged: true,
+        runnerType: RunnerType.GROUP,
+        groupId: 42,
+        runUntagged: true,
         description: 'my runner',
       },
       runnerVersion: '18.0.0',
@@ -298,7 +298,7 @@ describe('DockerExecutor', () => {
       new DockerExecutor(stack, 'DockerExecutorError', {
         ...baseProps,
         dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
-        registration: { runner_type: RunnerType.PROJECT },
+        registration: { runnerType: RunnerType.PROJECT },
       });
     }).toThrow('A project runner requires projectId');
   });

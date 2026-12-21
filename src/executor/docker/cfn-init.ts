@@ -17,6 +17,7 @@ import {
   DEFAULT_RUNNER_VERSION,
   RunnerRegistration,
   buildRunnerTagList,
+  toGitLabRunnerRequest,
 } from '../../config-generator/registration';
 
 /**
@@ -131,7 +132,7 @@ export class GlCfnInit {
 
     const registration: RunnerRegistration = {
       ...props.registration,
-      tag_list: tags,
+      tagList: tags,
     };
 
     return CloudFormationInit.fromConfigSets({
@@ -189,7 +190,7 @@ export class GlCfnInit {
           ),
           InitFile.fromString(
             '/etc/gitlab-runner/registration.json',
-            JSON.stringify(registration),
+            JSON.stringify(toGitLabRunnerRequest(registration)),
             { mode: '000600' },
           ),
           InitFile.fromFileInline(

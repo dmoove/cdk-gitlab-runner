@@ -11,7 +11,11 @@ This repository is managed manually without [projen](https://github.com/projen/p
    Test execution can take a couple minutes.
    If tests do not start, ensure dependencies were installed and Node 22 is active.
    If Jest runs out of memory, prepend `NODE_OPTIONS=--max_old_space_size=4096`.
-4. Build the project using `npm run build`.
+4. Build the project using `npm run build`. It compiles with
+   [jsii](https://aws.github.io/jsii/), so the public API must stay
+   jsii-compatible (camelCase struct properties, no optional parameter
+   before a required one). The `.jsii` assembly is what lists the package
+   on [Construct Hub](https://constructs.dev).
    The same `NODE_OPTIONS` flag can be used when memory errors occur.
 5. Commit changes using short present‑tense messages.
 

@@ -11,7 +11,7 @@
   },
   "scripts": {
     "bundle": "node scripts/bundle-lambdas.mjs",
-    "compile": "tsc -p tsconfig.json && npm run bundle",
+    "compile": "jsii --silence-warnings=reserved-word && npm run bundle",
     "docgen": "typedoc --plugin typedoc-plugin-markdown --out docs src/index.ts",
     "docs": "typedoc --plugin typedoc-plugin-markdown --out docs src/index.ts",
     "lint": "eslint src test scripts",
@@ -51,6 +51,7 @@
     "eslint-plugin-prettier": "^5.5.6",
     "jest": "^30.5.2",
     "jest-junit": "^17.0.0",
+    "jsii": "~6.0.29",
     "prettier": "^3.2.5",
     "rimraf": "^6.1.3",
     "ts-jest": "^29.4.15",
@@ -69,8 +70,10 @@
   },
   "keywords": [
     "aws",
+    "awscdk",
     "cdk",
     "cdk-constructs",
+    "constructs",
     "gitlab",
     "runner"
   ],
@@ -131,6 +134,7 @@
     "lib",
     "lambda",
     "assets",
+    ".jsii",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -138,5 +142,15 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "bundleDependencies": [
+    "@iarna/toml"
+  ],
+  "stability": "experimental",
+  "jsii": {
+    "outdir": "dist",
+    "targets": {},
+    "tsconfig": "tsconfig.json",
+    "validateTsconfig": "minimal"
   }
 }
