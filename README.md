@@ -214,6 +214,14 @@ npm run build
 ```
 
 Use `npm run lint:fix` to automatically fix lint issues.
+
+The tests only check the synthesized templates. `npm run check-downloads`
+(after `npm run compile`) requests the runner RPMs, the runner manager
+image and the fleeting plugin that the pinned versions refer to; CI runs it
+on every pull request. Dependabot updates the npm packages; the
+`runner-version` workflow checks every Monday for a new GitLab Runner
+release, updates `DEFAULT_RUNNER_VERSION` and merges the pull request
+once build, tests and the download check pass.
 Generate API docs with `npm run docgen` (uses Typedoc).
 Describe every user-facing change with `npx changeset`. On merges to `main`
 the release workflow opens a "version packages" pull request. Merging it bumps

@@ -1,0 +1,109 @@
+name: runner-version
+# Keeps DEFAULT_RUNNER_VERSION at the latest GitLab Runner release.
+# Dependabot cannot update a constant in a TypeScript file, so this workflow
+# does it: it looks up the latest release, checks that its downloads exist,
+# runs the build, opens a pull request with a changeset and merges it.
+#
+# Everything this workflow does with GITHUB_TOKEN triggers no other
+# workflow: neither CI and auto-approve on the pull request nor the release
+# workflow on the push to main. So the checks run here, the pull request is
+# merged here (main needs a pull request but no approval) and the release
+# workflow is started explicitly.
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: runner-version
+  cancel-in-progress: false
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+
+env:
+  BRANCH: deps/gitlab-runner-version
+  VERSION_FILE: src/config-generator/registration.ts
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - id: versions
+        run: |
+          current=$(sed -nE "s/^export const DEFAULT_RUNNER_VERSION = '([^']+)';$/\1/p" "$VERSION_FILE")
+          # Stable releases only (vX.Y.Z), highest version first.
+          latest=$(curl -sSf 'https://gitlab.com/api/v4/projects/gitlab-org%2Fgitlab-runner/releases?per_page=50' \
+            | jq -r '.[].tag_name' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sed 's/^v//' | sort -V | tail -n1)
+          if [ -z "$current" ] || [ -z "$latest" ]; then
+            echo "Could not determine the versions (current='$current', latest='$latest')" >&2
+            exit 1
+          fi
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          newest=$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n1)
+          if [ "$latest" != "$current" ] && [ "$newest" = "$latest" ]; then
+            echo "update=true" >> "$GITHUB_OUTPUT"
+            echo "Update $current -> $latest"
+          else
+            echo "update=false" >> "$GITHUB_OUTPUT"
+            echo "$current is current (latest release $latest)"
+          fi
+
+      - if: steps.versions.outputs.update == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22.x
+
+      - if: steps.versions.outputs.update == 'true'
+        env:
+          CURRENT: ${{ steps.versions.outputs.current }}
+          LATEST: ${{ steps.versions.outputs.latest }}
+        run: |
+          sed -i "s/^export const DEFAULT_RUNNER_VERSION = '$CURRENT';$/export const DEFAULT_RUNNER_VERSION = '$LATEST';/" "$VERSION_FILE"
+          cat > .changeset/gitlab-runner-version.md <<EOF
+          ---
+          '@dmoove/cdk-gitlab-runner': patch
+          ---
+
+          Install GitLab Runner $LATEST by default (was $CURRENT).
+          EOF
+
+      # Pull requests opened with GITHUB_TOKEN do not trigger the CI
+      # workflow, so the checks run here before the pull request is opened.
+      - if: steps.versions.outputs.update == 'true'
+        run: |
+          npm ci
+          npm run build
+          npm run check-downloads
+
+      - if: steps.versions.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CURRENT: ${{ steps.versions.outputs.current }}
+          LATEST: ${{ steps.versions.outputs.latest }}
+        run: |
+          title="fix(runner): update GitLab Runner to $LATEST"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git checkout -B "$BRANCH"
+          git add "$VERSION_FILE" .changeset/gitlab-runner-version.md
+          git commit -m "$title"
+          git push --force origin "$BRANCH"
+
+          body="Updates \`DEFAULT_RUNNER_VERSION\` from $CURRENT to $LATEST.
+
+          Build, tests and the download check (\`npm run check-downloads\`) passed in the [workflow run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
+
+          Release notes: https://gitlab.com/gitlab-org/gitlab-runner/-/releases/v$LATEST"
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
+            gh pr edit "$BRANCH" --title "$title" --body "$body"
+          else
+            gh pr create --head "$BRANCH" --base main --title "$title" --body "$body"
+          fi
+          gh pr merge "$BRANCH" --squash --delete-branch
+          gh workflow run release.yml --ref main

@@ -8,7 +8,10 @@ import {
   Vpc,
 } from 'aws-cdk-lib/aws-ec2';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
-import { RunnerType } from '../src/config-generator/registration';
+import {
+  DEFAULT_RUNNER_VERSION,
+  RunnerType,
+} from '../src/config-generator/registration';
 import {
   DockerAutoscalerExecutorAttributes,
   MANAGER_ENTRY_POINT,
@@ -100,7 +103,9 @@ describe('DockerAutoscalerExecutor', () => {
     });
 
     const definition = container(template);
-    expect(definition.Image).toBe('gitlab/gitlab-runner:alpine-v19.3.1');
+    expect(definition.Image).toBe(
+      `gitlab/gitlab-runner:alpine-v${DEFAULT_RUNNER_VERSION}`,
+    );
     expect(definition.EntryPoint).toEqual(MANAGER_ENTRY_POINT);
     expect(definition.Command).toEqual([MANAGER_START_SCRIPT]);
     expect(definition.Secrets.map((secret) => secret.Name)).toEqual([

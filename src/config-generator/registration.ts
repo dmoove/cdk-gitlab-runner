@@ -4,7 +4,7 @@
  * Pinned so deployments are reproducible. Override it with
  * `RunnerConfig.runnerVersion`.
  */
-export const DEFAULT_RUNNER_VERSION = '19.3.1';
+export const DEFAULT_RUNNER_VERSION = '19.7.0';
 
 /**
  * Scope of a runner created through `POST /api/v4/user/runners`.
