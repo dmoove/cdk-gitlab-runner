@@ -76,6 +76,20 @@ export interface DockerRunnerConfig {
    * Additional environment variables passed to every job.
    */
   readonly env?: Record<string, string>;
+
+  /**
+   * Set `DOCKER_AUTH_CONFIG={"credsStore":"ecr-login"}` so the runner
+   * pulls job and service images from ECR with the instance role. Disable
+   * it when jobs authenticate to ECR themselves, for example with GitLab
+   * OIDC and `AssumeRoleWithWebIdentity`: the credential helper would
+   * otherwise be used on top with the instance role, which fails with
+   * confusing pull and push errors when that role has no ECR permissions.
+   * Only used by the Docker executor; the Docker Autoscaler executor never
+   * sets it.
+   *
+   * @default true
+   */
+  readonly ecrCredentialHelper?: boolean;
 }
 
 /**
@@ -234,7 +248,9 @@ export class GitLabConfig implements IGitLabConfig {
     this.setDocker(GitlabExecutor.DOCKER, props);
     this.addEnvironments({
       // Let the runner pull from ECR with the instance role.
-      DOCKER_AUTH_CONFIG: '{ "credsStore": "ecr-login" }',
+      ...(props?.ecrCredentialHelper === false
+        ? {}
+        : { DOCKER_AUTH_CONFIG: '{ "credsStore": "ecr-login" }' }),
       ...props?.env,
     });
   }

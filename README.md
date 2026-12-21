@@ -194,6 +194,11 @@ GitLab ◄── job polling ── runner manager (ECS Fargate, 0.25 vCPU / 0.5
   waits until no job is running (checked every 5 minutes, up to
   `maxDrainDuration`, default 60 minutes), deletes the runner from GitLab
   and releases the instance.
+- **ECR.** `config.toml` sets `DOCKER_AUTH_CONFIG={"credsStore":"ecr-login"}`,
+  so the runner pulls job images from ECR with the instance role. Jobs that
+  log in to ECR themselves (for example with GitLab OIDC and
+  `AssumeRoleWithWebIdentity`) should set
+  `configProp: { ecrCredentialHelper: false }`.
 - **Cache.** With `cacheConfig.enabled` an encrypted S3 bucket is created,
   configured as shared runner cache and granted to the instance role.
 - **Pending jobs metric.** `PendingJobsMetric` publishes
