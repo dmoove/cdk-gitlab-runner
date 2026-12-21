@@ -11,6 +11,7 @@ import { GlCfnInit } from './cfn-init';
 import {
   BaseDockerExecutorProps,
   DEFAULT_SIGNAL_TIMEOUT,
+  defaultMachineImage,
   getAsg2BlockDevices,
   setupCfnInit,
 } from './docker-executor';
@@ -55,7 +56,8 @@ export class DockerExecutorAutoscaling extends AutoScalingGroup {
 
     const launchTemplate = new LaunchTemplate(scope, `${id}LaunchTemplate`, {
       instanceType: props.instanceType,
-      machineImage: props.machineImage,
+      machineImage:
+        props.machineImage ?? defaultMachineImage(props.instanceType),
       role: new Role(scope, `${id}InstanceRole`, {
         assumedBy: new ServicePrincipal('ec2.amazonaws.com'),
         description: 'Instance role of the GitLab runner executor',

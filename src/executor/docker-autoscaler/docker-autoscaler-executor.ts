@@ -4,13 +4,10 @@ import {
   SpotAllocationStrategy,
 } from 'aws-cdk-lib/aws-autoscaling';
 import {
-  AmazonLinuxCpuType,
   IMachineImage,
   ISecurityGroup,
-  InstanceArchitecture,
   InstanceType,
   LaunchTemplate,
-  MachineImage,
   Port,
   SecurityGroup,
   UserData,
@@ -55,7 +52,11 @@ import {
   validateRunnerRegistration,
 } from '../../config-generator/registration';
 import { GitLabRunnerRegistration } from '../../runner-registration/runner-registration';
-import { VpcConfig, getEc2BlockDevices } from '../docker/docker-executor';
+import {
+  VpcConfig,
+  defaultMachineImage,
+  getEc2BlockDevices,
+} from '../docker/docker-executor';
 
 /**
  * Fleeting plugin used by default: the latest 1.x release of the AWS
@@ -159,7 +160,8 @@ export interface DockerAutoscalerExecutorAttributes {
    * user data, so Amazon Linux 2023 is expected. An image with Docker
    * preinstalled shortens the time until the first job starts.
    *
-   * @default - latest Amazon Linux 2023 for the architecture of `instanceType`
+   * @default - latest Amazon Linux 2023 for the architecture of
+   * `instanceType`, resolved at launch
    */
   readonly machineImage?: IMachineImage;
   /**
@@ -615,14 +617,5 @@ export function validateDockerAutoscalerProps(
         `additionalInstanceTypes must match the architecture of ${props.instanceType.toString()}`,
       );
     }
-  });
-}
-
-function defaultMachineImage(instanceType: InstanceType): IMachineImage {
-  return MachineImage.latestAmazonLinux2023({
-    cpuType:
-      instanceType.architecture === InstanceArchitecture.ARM_64
-        ? AmazonLinuxCpuType.ARM_64
-        : AmazonLinuxCpuType.X86_64,
   });
 }

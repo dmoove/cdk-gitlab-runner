@@ -152,8 +152,12 @@ export interface DockerExecutorAttributes {
   readonly instanceType: InstanceType;
   /**
    * The machine image of the executor. Amazon Linux 2023 is expected.
+   *
+   * @default - latest Amazon Linux 2023 for the architecture of
+   * `instanceType`, resolved at launch so a new image does not replace the
+   * instances on the next deployment
    */
-  readonly machineImage: IMachineImage;
+  readonly machineImage?: IMachineImage;
   /**
    * The VPC configuration of the executor.
    */

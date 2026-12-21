@@ -4,6 +4,7 @@ import { GlCfnInit } from './cfn-init';
 import {
   BaseDockerExecutorProps,
   DEFAULT_SIGNAL_TIMEOUT,
+  defaultMachineImage,
   getEc2BlockDevices,
   setupCfnInit,
 } from './docker-executor';
@@ -24,7 +25,8 @@ export class DockerExecutorInstance extends Instance {
   ) {
     super(scope, id, {
       instanceType: props.instanceType,
-      machineImage: props.machineImage,
+      machineImage:
+        props.machineImage ?? defaultMachineImage(props.instanceType),
       blockDevices: getEc2BlockDevices(props.volumeSize),
       vpc: props.vpcConfig.vpc,
       vpcSubnets: props.vpcConfig.vpcSubnets,

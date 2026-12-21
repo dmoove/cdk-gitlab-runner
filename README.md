@@ -49,7 +49,6 @@ import {
   InstanceClass,
   InstanceSize,
   InstanceType,
-  MachineImage,
   Vpc,
 } from 'aws-cdk-lib/aws-ec2';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
@@ -81,7 +80,6 @@ const runner = new GitLabRunner(stack, 'GitLabRunner', {
 runner.addDockerExecutor(DockerExecutorType.SINGLE_INSTANCE, {
   id: 'Small',
   instanceType: InstanceType.of(InstanceClass.T3A, InstanceSize.MEDIUM),
-  machineImage: MachineImage.latestAmazonLinux2023(),
   vpcConfig: { vpc },
   tags: ['small'],
 });
@@ -90,7 +88,6 @@ runner.addDockerExecutor(DockerExecutorType.SINGLE_INSTANCE, {
 runner.addDockerExecutor(DockerExecutorType.AUTOSCALING, {
   id: 'Large',
   instanceType: InstanceType.of(InstanceClass.M6A, InstanceSize.XLARGE),
-  machineImage: MachineImage.latestAmazonLinux2023(),
   vpcConfig: { vpc },
   autoscalingConfig: { minCapacity: 0, maxCapacity: 5 },
   tags: ['large'],
@@ -182,6 +179,13 @@ GitLab ◄── job polling ── runner manager (ECS Fargate, 0.25 vCPU / 0.5
   `POST /api/v4/user/runners` and tags the instance with `RunnerId`.
   CloudFormation waits up to `signalTimeout` (default 15 minutes) for the
   bootstrap to finish; it takes 3 to 4 minutes on a `t4g.medium`.
+- **Machine image.** Without `machineImage` the instances use the latest
+  Amazon Linux 2023 for the architecture of `instanceType`, resolved by EC2
+  at launch. A new Amazon Linux release therefore does not replace a
+  running instance on the next deployment; replaced and newly launched
+  instances start from the latest image. `MachineImage.latestAmazonLinux2023()`
+  instead resolves the image at deployment and replaces the instances
+  whenever it changes.
 - **Network.** The instances need outbound internet access to reach
   GitLab, the runner downloads and the AWS APIs. In public subnets with
   `mapPublicIpOnLaunch` disabled, set `associatePublicIpAddress: true`.

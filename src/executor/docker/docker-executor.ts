@@ -8,7 +8,10 @@ import {
   IMachineImage,
   IVpc,
   Instance,
+  InstanceArchitecture,
   InstanceType,
+  MachineImage,
+  OperatingSystemType,
   SubnetSelection,
 } from 'aws-cdk-lib/aws-ec2';
 import { IRole, PolicyStatement } from 'aws-cdk-lib/aws-iam';
@@ -81,8 +84,16 @@ export interface BaseDockerExecutorProps extends ExecutorProps {
 
   /**
    * The AMI used by the runner. Amazon Linux 2023 is expected.
+   *
+   * The default is resolved by EC2 when an instance launches, so a new
+   * Amazon Linux release does not change the template and does not replace
+   * the instances on the next deployment. A replaced or newly launched
+   * instance picks up the latest image.
+   *
+   * @default - latest Amazon Linux 2023 for the architecture of
+   * `instanceType`, resolved at launch
    */
-  readonly machineImage: IMachineImage;
+  readonly machineImage?: IMachineImage;
 
   /**
    * The VPC where the runner should run.
@@ -251,6 +262,32 @@ export class DockerExecutor extends Construct implements IDockerExecutor {
         );
     }
   }
+}
+
+/**
+ * SSM parameter of the latest Amazon Linux 2023 AMI for an architecture.
+ *
+ * @internal
+ */
+export function amazonLinux2023Parameter(instanceType: InstanceType): string {
+  const architecture =
+    instanceType.architecture === InstanceArchitecture.ARM_64
+      ? 'arm64'
+      : 'x86_64';
+  return `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-${architecture}`;
+}
+
+/**
+ * Latest Amazon Linux 2023 for the architecture of `instanceType`,
+ * resolved by EC2 at launch instead of at deployment.
+ *
+ * @internal
+ */
+export function defaultMachineImage(instanceType: InstanceType): IMachineImage {
+  return MachineImage.resolveSsmParameterAtLaunch(
+    amazonLinux2023Parameter(instanceType),
+    { os: OperatingSystemType.LINUX },
+  );
 }
 
 /**

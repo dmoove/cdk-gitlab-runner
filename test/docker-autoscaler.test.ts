@@ -191,8 +191,14 @@ describe('DockerAutoscalerExecutor', () => {
     });
     const [suspend] = Object.values(template.findResources('Custom::AWS'));
     expect(JSON.stringify(suspend)).toMatch(/SuspendProcesses.*AZRebalance/);
-    // The arm64 Amazon Linux 2023 image is picked for Graviton.
-    expect(JSON.stringify(template.toJSON().Parameters)).toContain('arm64');
+    // The arm64 Amazon Linux 2023 image is picked for Graviton and resolved
+    // at launch, so every job instance starts from the latest image.
+    template.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({
+        ImageId:
+          'resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64',
+      }),
+    });
   });
 
   test('allows SSH to the instances only from the manager', () => {

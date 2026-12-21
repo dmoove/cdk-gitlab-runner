@@ -102,6 +102,37 @@ describe('DockerExecutor', () => {
     template.resourceCountIs('AWS::StepFunctions::StateMachine', 0);
   });
 
+  test('resolves the latest Amazon Linux 2023 at launch by default', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      machineImage: undefined,
+      instanceType: new InstanceType('t4g.medium'),
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+    new DockerExecutor(stack, 'Group', {
+      ...baseProps,
+      machineImage: undefined,
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
+    });
+
+    template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::EC2::Instance', {
+      ImageId:
+        'resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64',
+    });
+    template.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({
+        ImageId:
+          'resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64',
+      }),
+    });
+    // No deploy-time AMI parameter that would change with every release.
+    const parameters = template.findParameters('*');
+    expect(Object.keys(parameters)).toEqual(['BootstrapVersion']);
+  });
+
   test('waits 15 minutes for the bootstrap signal by default', () => {
     new DockerExecutor(stack, 'Instance', {
       ...baseProps,
