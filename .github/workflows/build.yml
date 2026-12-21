@@ -15,3 +15,16 @@ jobs:
           node-version: 22.x
       - run: npm ci
       - run: npm run build
+
+  download-urls:
+    # The synthesized templates are tested offline; this job checks that the
+    # pinned runner packages, the manager image and the fleeting plugin exist.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22.x
+      - run: npm ci
+      - run: npx tsc -p tsconfig.json
+      - run: npm run check-downloads

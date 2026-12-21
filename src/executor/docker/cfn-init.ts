@@ -37,6 +37,47 @@ export const START_RUNNER_SCRIPT = join(
 );
 
 /**
+ * Host of the GitLab runner packages.
+ *
+ * @internal
+ */
+export const RUNNER_DOWNLOAD_BASE_URL =
+  'https://gitlab-runner-downloads.s3.amazonaws.com';
+
+/**
+ * Architectures of the runner RPMs, as `uname -m` reports them.
+ *
+ * @internal
+ */
+export const RUNNER_RPM_ARCHITECTURES = ['x86_64', 'aarch64'];
+
+/**
+ * Package with the helper images; required by the runner RPM.
+ *
+ * @internal
+ */
+export const RUNNER_HELPER_IMAGES_RPM = 'gitlab-runner-helper-images.rpm';
+
+/**
+ * Directory of the RPMs of a runner version.
+ *
+ * @internal
+ */
+export function runnerRpmBaseUrl(runnerVersion: string): string {
+  return `${RUNNER_DOWNLOAD_BASE_URL}/v${runnerVersion}/rpm`;
+}
+
+/**
+ * File name of the runner RPM. The RPMs are named after `uname -m`
+ * (`x86_64`, `aarch64`), unlike the binaries (`amd64`, `arm64`).
+ *
+ * @internal
+ */
+export function runnerRpmName(architecture: string): string {
+  return `gitlab-runner_${architecture}.rpm`;
+}
+
+/**
  * Properties for {@link GlCfnInit.createInit}.
  *
  * @internal
@@ -124,16 +165,15 @@ export class GlCfnInit {
           InitCommand.shellCommand('usermod -a -G docker gitlab-runner'),
         ]),
 
-        // Pinned runner package. The RPMs are named after `uname -m`
-        // (`x86_64`, `aarch64`), unlike the binaries (`amd64`, `arm64`), and
-        // the runner requires the helper images package of the same version.
+        // Pinned runner package for the instance architecture. The runner
+        // requires the helper images package of the same version.
         gitlabrunner: new InitConfig([
           InitCommand.shellCommand(
             [
-              `RPM_URL="https://gitlab-runner-downloads.s3.amazonaws.com/v${runnerVersion}/rpm";`,
+              `RPM_URL="${runnerRpmBaseUrl(runnerVersion)}";`,
               'rpm -q gitlab-runner || {',
-              'curl -sSfL "$RPM_URL/gitlab-runner-helper-images.rpm" --output /tmp/gitlab-runner-helper-images.rpm &&',
-              'curl -sSfL "$RPM_URL/gitlab-runner_$(uname -m).rpm" --output /tmp/gitlab-runner.rpm &&',
+              `curl -sSfL "$RPM_URL/${RUNNER_HELPER_IMAGES_RPM}" --output /tmp/gitlab-runner-helper-images.rpm &&`,
+              `curl -sSfL "$RPM_URL/${runnerRpmName('$(uname -m)')}" --output /tmp/gitlab-runner.rpm &&`,
               'dnf install -y /tmp/gitlab-runner-helper-images.rpm /tmp/gitlab-runner.rpm;',
               '}',
             ].join(' '),

@@ -21,7 +21,8 @@
     "version": "changeset version",
     "pretest": "npm run bundle",
     "test": "jest --runInBand --ci --detectOpenHandles --passWithNoTests --coverageProvider=v8 && npm run lint",
-    "build": "npm run compile && npm test"
+    "build": "npm run compile && npm test",
+    "check-downloads": "node scripts/check-download-urls.mjs"
   },
   "author": {
     "name": "Yannick Tresch",
