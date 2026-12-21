@@ -1,5 +1,18 @@
 # @dmoove/cdk-gitlab-runner
 
+## 0.2.0
+
+### Minor Changes
+
+- [#119](https://github.com/dmoove/cdk-gitlab-runner/pull/119) [`7dff243`](https://github.com/dmoove/cdk-gitlab-runner/commit/7dff243ede734931a03b7263b5902c17f966eacc) Thanks [@yanu23](https://github.com/yanu23)! - Docker executor: wait 15 minutes instead of 5 for the bootstrap signal of a
+  single instance, and make the timeout configurable with `signalTimeout`.
+  Add `associatePublicIpAddress` for public subnets whose
+  `mapPublicIpOnLaunch` is disabled.
+
+### Patch Changes
+
+- [#119](https://github.com/dmoove/cdk-gitlab-runner/pull/119) [`cb17a95`](https://github.com/dmoove/cdk-gitlab-runner/commit/cb17a958026fe7b214595f3cceb772bbf5805cac) Thanks [@yanu23](https://github.com/yanu23)! - Install GitLab Runner 19.7.0 by default (was 19.3.1).
+
 ## 0.1.1
 
 ### Patch Changes
