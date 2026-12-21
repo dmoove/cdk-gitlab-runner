@@ -1,5 +1,45 @@
 # @dmoove/cdk-gitlab-runner
 
+## 0.4.0
+
+### Minor Changes
+
+- [#123](https://github.com/dmoove/cdk-gitlab-runner/pull/123) [`449c857`](https://github.com/dmoove/cdk-gitlab-runner/commit/449c8572d508368ec8162c26facb04999674916c) Thanks [@yanu23](https://github.com/yanu23)! - Docker executor: ship the bootstrap logs (`cloud-init-output.log`,
+  `cfn-init.log`, `cfn-init-cmd.log`) to a retained CloudWatch log group, so a
+  failed and rolled back bootstrap can be diagnosed (#110). On by default;
+  `bootstrapLogs: false` turns it off and `logRetention` sets the retention
+  (default one month). The log group is exposed as `bootstrapLogGroup`.
+
+- [#123](https://github.com/dmoove/cdk-gitlab-runner/pull/123) [`eac5756`](https://github.com/dmoove/cdk-gitlab-runner/commit/eac575638ffa771893937e9b5073b8f848e2c528) Thanks [@yanu23](https://github.com/yanu23)! - Docker executor: `machineImage` is optional. The default is the latest
+  Amazon Linux 2023 for the architecture of `instanceType`, resolved by EC2 at
+  launch, so a new AMI no longer replaces the instances on the next
+  deployment (#112). The Docker Autoscaler executor resolves its default
+  image at launch as well, so every job instance starts from the latest
+  image.
+
+- [#123](https://github.com/dmoove/cdk-gitlab-runner/pull/123) [`449c857`](https://github.com/dmoove/cdk-gitlab-runner/commit/449c8572d508368ec8162c26facb04999674916c) Thanks [@yanu23](https://github.com/yanu23)! - Single instance Docker executor: the runner is created at deploy time by
+  `GitLabRunnerRegistration`, like the Docker Autoscaler executor (#111). The
+  instance reads only the runner token from its own secret and no longer gets
+  the GitLab access token or `ec2:CreateTags`. A replaced instance keeps the
+  runner, and `cdk destroy` deletes it from GitLab. `DockerExecutor.registration`
+  and `DockerExecutorInstance.registration` expose it.
+
+  The registration Lambda runs outside the VPC, so GitLab must be reachable
+  from the internet, unless `registrationSubnets` places it in the VPC. Updating replaces the instance once; the runner it
+  created at boot stays in GitLab and must be deleted by hand.
+
+  The autoscaling Docker executor is unchanged: every instance creates its own
+  runner at boot and the drain state machine deletes it.
+
+- [#123](https://github.com/dmoove/cdk-gitlab-runner/pull/123) [`5fb3fc4`](https://github.com/dmoove/cdk-gitlab-runner/commit/5fb3fc4db7322da3da0f608c4fe04ec644ad8d40) Thanks [@yanu23](https://github.com/yanu23)! - Docker executor: `DockerRunnerConfig.ecrCredentialHelper: false` leaves
+  `DOCKER_AUTH_CONFIG={"credsStore":"ecr-login"}` out of `config.toml`, for
+  jobs that authenticate to ECR themselves (#116).
+
+- [#123](https://github.com/dmoove/cdk-gitlab-runner/pull/123) [`71dd282`](https://github.com/dmoove/cdk-gitlab-runner/commit/71dd28286f3a9aac50d0c4774a1caca526571704) Thanks [@yanu23](https://github.com/yanu23)! - `registrationSubnets` runs the Lambda that creates and deletes the runner in
+  the executor's VPC, for a GitLab that is only reachable from inside the VPC.
+  Available for the single instance Docker executor and the Docker Autoscaler
+  executor; `GitLabRunnerRegistration` takes `vpc` and `vpcSubnets`.
+
 ## 0.3.0
 
 ### Minor Changes
