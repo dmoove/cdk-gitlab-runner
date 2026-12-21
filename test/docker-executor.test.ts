@@ -1,4 +1,4 @@
-import { App, Duration, Stack } from 'aws-cdk-lib';
+import { App, CfnElement, Duration, Stack } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import {
   InstanceType,
@@ -6,6 +6,7 @@ import {
   SubnetType,
   Vpc,
 } from 'aws-cdk-lib/aws-ec2';
+import { RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { ISecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import {
   DockerExecutor,
@@ -100,6 +101,37 @@ describe('DockerExecutor', () => {
       LaunchTemplateData: { MetadataOptions: { HttpTokens: 'required' } },
     });
     template.resourceCountIs('AWS::StepFunctions::StateMachine', 0);
+  });
+
+  test('resolves the latest Amazon Linux 2023 at launch by default', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      machineImage: undefined,
+      instanceType: new InstanceType('t4g.medium'),
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+    new DockerExecutor(stack, 'Group', {
+      ...baseProps,
+      machineImage: undefined,
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
+    });
+
+    template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::EC2::Instance', {
+      ImageId:
+        'resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64',
+    });
+    template.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({
+        ImageId:
+          'resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64',
+      }),
+    });
+    // No deploy-time AMI parameter that would change with every release.
+    const parameters = template.findParameters('*');
+    expect(Object.keys(parameters)).toEqual(['BootstrapVersion']);
   });
 
   test('waits 15 minutes for the bootstrap signal by default', () => {
@@ -201,8 +233,8 @@ describe('DockerExecutor', () => {
     });
   });
 
-  test('writes config, registration and bootstrap script into cfn-init', () => {
-    new DockerExecutor(stack, 'DockerExecutorInstance', {
+  test('creates the runner of a single instance at deploy time', () => {
+    const executor = new DockerExecutor(stack, 'DockerExecutorInstance', {
       ...baseProps,
       dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
       tags: ['build', ' '],
@@ -216,28 +248,16 @@ describe('DockerExecutor', () => {
     });
 
     template = Template.fromStack(stack);
-    const [instance] = Object.values(
-      template.findResources('AWS::EC2::Instance'),
-    ) as { Metadata: { 'AWS::CloudFormation::Init': unknown } }[];
-    const init = JSON.stringify(instance.Metadata['AWS::CloudFormation::Init']);
+    expect(executor.registration).toBeDefined();
 
-    expect(init).toContain('/etc/gitlab-runner/config.toml');
-    expect(init).toContain('/etc/gitlab-runner/registration.json');
-    expect(init).toContain('/etc/gitlab-runner/start.sh');
-    expect(init).toContain('PRIVATE-TOKEN');
-    expect(init).toContain('user/runners');
-    expect(init).toContain('v18.0.0/rpm');
-    // RPMs are named after `uname -m`, and need the helper images package.
-    expect(init).toContain('gitlab-runner_$(uname -m).rpm');
-    expect(init).not.toMatch(/ARCH=(amd64|arm64)/);
-    expect(init).toContain('gitlab-runner-helper-images.rpm');
-    expect(init).toContain('dnf install -y');
-    expect(init).toContain('amazon-ecr-credential-helper');
-    expect(init).not.toContain('api/v4/runners"');
-
-    // registration.json is an Fn::Join (account and region tokens); compare
+    const [resource] = Object.values(
+      template.findResources('Custom::GitLabRunnerRegistration'),
+    ) as { Properties: { Registration: unknown } }[];
+    // The registration is an Fn::Join (account and region tokens); compare
     // on the unescaped text instead of parsing it.
-    const registration = init.replace(/\\+"/g, '"');
+    const registration = JSON.stringify(
+      resource.Properties.Registration,
+    ).replace(/\\+"/g, '"');
     expect(registration).toContain('"runner_type":"group_type"');
     expect(registration).toContain('"group_id":42');
     expect(registration).toContain('"run_untagged":true');
@@ -246,6 +266,92 @@ describe('DockerExecutor', () => {
     expect(tagList).toContain('"build",');
     expect(tagList).toContain('"docker","runner"]');
     expect(tagList).not.toContain('" "');
+
+    const [instance] = Object.values(
+      template.findResources('AWS::EC2::Instance'),
+    ) as {
+      Metadata: { 'AWS::CloudFormation::Init': unknown };
+      DependsOn: string[];
+      Properties: { Tags: { Key: string; Value: unknown }[] };
+    }[];
+    const init = JSON.stringify(instance.Metadata['AWS::CloudFormation::Init']);
+
+    expect(init).toContain('/etc/gitlab-runner/config.toml');
+    expect(init).toContain('/etc/gitlab-runner/start.sh --runner-token \\"');
+    // No registration request: the instance creates no runner.
+    expect(init).not.toContain('"/etc/gitlab-runner/registration.json":');
+    expect(init).toContain('v18.0.0/rpm');
+    // RPMs are named after `uname -m`, and need the helper images package.
+    expect(init).toContain('gitlab-runner_$(uname -m).rpm');
+    expect(init).not.toMatch(/ARCH=(amd64|arm64)/);
+    expect(init).toContain('gitlab-runner-helper-images.rpm');
+    expect(init).toContain('amazon-ecr-credential-helper');
+
+    // The custom resource fills the token secret before the instance boots.
+    expect(instance.DependsOn.some((id) => id.includes('Registration'))).toBe(
+      true,
+    );
+    const runnerIdTag = instance.Properties.Tags.find(
+      (tag) => tag.Key === 'RunnerId',
+    );
+    expect(JSON.stringify(runnerIdTag?.Value)).toMatch(
+      /"Fn::GetAtt":\[".*Registration.*","RunnerId"\]/,
+    );
+  });
+
+  test('runs the registration Lambda in the given subnets of the VPC', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+      registrationSubnets: { subnetType: SubnetType.PRIVATE_WITH_EGRESS },
+    });
+
+    template = Template.fromStack(stack);
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.objectLike({
+        SubnetIds: vpc.privateSubnets.map((subnet) => ({
+          Ref: stack.getLogicalId(subnet.node.defaultChild as CfnElement),
+        })),
+      }),
+    });
+  });
+
+  test('runs the registration Lambda outside the VPC by default', () => {
+    new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+
+    template = Template.fromStack(stack);
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.absent(),
+    });
+  });
+
+  test('lets the autoscaling instances create their own runners', () => {
+    const executor = new DockerExecutor(stack, 'Group', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
+      registration: { runnerType: RunnerType.INSTANCE, description: 'asg' },
+    });
+
+    template = Template.fromStack(stack);
+    expect(executor.registration).toBeUndefined();
+    template.resourceCountIs('Custom::GitLabRunnerRegistration', 0);
+
+    const [group] = Object.values(
+      template.findResources('AWS::AutoScaling::AutoScalingGroup'),
+    ) as { Metadata: { 'AWS::CloudFormation::Init': unknown } }[];
+    const init = JSON.stringify(group.Metadata['AWS::CloudFormation::Init']);
+    expect(init).toContain('"/etc/gitlab-runner/registration.json":');
+    expect(init).not.toContain(
+      '/etc/gitlab-runner/start.sh --runner-token \\"',
+    );
+    expect(init).toContain('PRIVATE-TOKEN');
+    expect(init).toContain('user/runners');
   });
 
   test('throws error if autoscaling config is missing for autoscaling executor', () => {
@@ -303,10 +409,38 @@ describe('DockerExecutor', () => {
     }).toThrow('A project runner requires projectId');
   });
 
-  test('adds tagging permissions and permissions to use and decrypt the secret', () => {
-    new DockerExecutor(stack, 'DockerExecutorASG', {
+  test('gives a single instance only the runner token', () => {
+    const executor = new DockerExecutor(stack, 'Instance', {
       ...baseProps,
       dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+
+    template = Template.fromStack(stack);
+    const policies = JSON.stringify(
+      template.findResources('AWS::IAM::Policy', {
+        Properties: {
+          Roles: [{ Ref: stack.getLogicalId(roleOf(executor)) }],
+        },
+      }),
+    );
+
+    expect(policies).toContain(
+      stack.getLogicalId(
+        executor.registration!.runnerTokenSecret.node
+          .defaultChild as CfnElement,
+      ),
+    );
+    expect(policies).not.toContain(
+      stack.getLogicalId(tokenSecret.node.defaultChild as CfnElement),
+    );
+    expect(policies).not.toContain('ec2:CreateTags');
+  });
+
+  test('adds tagging permissions and access to the token for autoscaling instances', () => {
+    new DockerExecutor(stack, 'DockerExecutorASG', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
     });
 
     template = Template.fromStack(stack);
@@ -335,11 +469,101 @@ describe('DockerExecutor', () => {
             ]),
             Effect: 'Allow',
             Resource: {
-              Ref: Match.anyValue(),
+              Ref: Match.stringLikeRegexp('GitLabTokenSecret'),
             },
           },
         ]),
       },
     });
   });
+
+  test('ships the bootstrap logs to a retained log group before cfn-init', () => {
+    const instance = new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+    });
+    const group = new DockerExecutor(stack, 'Group', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.AUTOSCALING,
+      autoscalingConfig: { minCapacity: 1, maxCapacity: 2 },
+      logRetention: RetentionDays.ONE_WEEK,
+    });
+
+    template = Template.fromStack(stack);
+    expect(instance.bootstrapLogGroup).toBeDefined();
+    expect(group.bootstrapLogGroup).toBeDefined();
+
+    // The drain state machine of the group has a log group of its own.
+    const logGroups = template.findResources('AWS::Logs::LogGroup', {
+      DeletionPolicy: 'Retain',
+    });
+    expect(Object.keys(logGroups)).toEqual(
+      expect.arrayContaining([
+        stack.getLogicalId(
+          instance.bootstrapLogGroup!.node.defaultChild as CfnElement,
+        ),
+        stack.getLogicalId(
+          group.bootstrapLogGroup!.node.defaultChild as CfnElement,
+        ),
+      ]),
+    );
+    template.hasResourceProperties('AWS::Logs::LogGroup', {
+      RetentionInDays: 30,
+    });
+    template.hasResourceProperties('AWS::Logs::LogGroup', {
+      RetentionInDays: 7,
+    });
+
+    const [ec2] = Object.values(
+      template.findResources('AWS::EC2::Instance'),
+    ) as { Properties: { UserData: unknown } }[];
+    const [launchTemplate] = Object.values(
+      template.findResources('AWS::EC2::LaunchTemplate', {
+        Properties: {
+          LaunchTemplateData: { UserData: Match.anyValue() },
+        },
+      }),
+    ) as { Properties: { LaunchTemplateData: { UserData: unknown } } }[];
+
+    for (const userData of [
+      JSON.stringify(ec2.Properties.UserData),
+      JSON.stringify(launchTemplate.Properties.LaunchTemplateData.UserData),
+    ]) {
+      const agent = userData.indexOf('amazon-cloudwatch-agent-ctl');
+      expect(agent).toBeGreaterThan(-1);
+      expect(agent).toBeLessThan(userData.indexOf('cfn-init -v'));
+      expect(userData).toContain('/var/log/cfn-init.log');
+      expect(userData).toContain('/var/log/cfn-init-cmd.log');
+      expect(userData).toContain('{instance_id}/cfn-init.log');
+    }
+
+    template.hasResourceProperties('AWS::IAM::Policy', {
+      PolicyDocument: {
+        Statement: Match.arrayWith([
+          Match.objectLike({
+            Action: ['logs:CreateLogStream', 'logs:PutLogEvents'],
+          }),
+        ]),
+      },
+    });
+  });
+
+  test('ships no bootstrap logs when disabled', () => {
+    const executor = new DockerExecutor(stack, 'Instance', {
+      ...baseProps,
+      dockerExecutorType: DockerExecutorType.SINGLE_INSTANCE,
+      bootstrapLogs: false,
+    });
+
+    template = Template.fromStack(stack);
+    expect(executor.bootstrapLogGroup).toBeUndefined();
+    template.resourceCountIs('AWS::Logs::LogGroup', 0);
+    expect(
+      JSON.stringify(template.findResources('AWS::EC2::Instance')),
+    ).not.toContain('amazon-cloudwatch-agent');
+  });
 });
+
+function roleOf(executor: DockerExecutor): CfnElement {
+  return executor.role.node.defaultChild as CfnElement;
+}

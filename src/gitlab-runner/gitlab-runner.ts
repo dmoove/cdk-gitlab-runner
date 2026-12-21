@@ -1,6 +1,11 @@
 import { Duration } from 'aws-cdk-lib';
-import { IMachineImage, InstanceType } from 'aws-cdk-lib/aws-ec2';
+import {
+  IMachineImage,
+  InstanceType,
+  SubnetSelection,
+} from 'aws-cdk-lib/aws-ec2';
 import { IKey, Key } from 'aws-cdk-lib/aws-kms';
+import { RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { GitLabCacheBucket } from '../cache/cache-bucket';
@@ -87,7 +92,7 @@ export interface RunnerConfig {
    */
   readonly url?: string;
   /**
-   * Scope of the runners created for the instances.
+   * Scope of the runners.
    *
    * @default RunnerType.INSTANCE
    */
@@ -125,7 +130,8 @@ export interface RunnerConfig {
    */
   readonly maximumTimeout?: Duration;
   /**
-   * Description shown in GitLab. The instance id is appended.
+   * Description shown in GitLab. The instances of an autoscaling Docker
+   * executor append their instance id.
    *
    * @default - "<stack>/<executor>"
    */
@@ -152,8 +158,12 @@ export interface DockerExecutorAttributes {
   readonly instanceType: InstanceType;
   /**
    * The machine image of the executor. Amazon Linux 2023 is expected.
+   *
+   * @default - latest Amazon Linux 2023 for the architecture of
+   * `instanceType`, resolved at launch so a new image does not replace the
+   * instances on the next deployment
    */
-  readonly machineImage: IMachineImage;
+  readonly machineImage?: IMachineImage;
   /**
    * The VPC configuration of the executor.
    */
@@ -198,6 +208,32 @@ export interface DockerExecutorAttributes {
    * @default - the subnet's `mapPublicIpOnLaunch` setting
    */
   readonly associatePublicIpAddress?: boolean;
+  /**
+   * Run the Lambda that creates and deletes the runner in the VPC of the
+   * executor, in these subnets. Needed when GitLab is only reachable from
+   * inside the VPC. The subnets need a route to GitLab and to Secrets
+   * Manager (NAT gateway or VPC endpoints); public subnets do not work,
+   * because a Lambda function gets no public IP.
+   * Only used by the single instance executor.
+   *
+   * @default - the Lambda runs outside the VPC and reaches GitLab over the
+   * internet
+   */
+  readonly registrationSubnets?: SubnetSelection;
+
+  /**
+   * Ship the bootstrap logs of the instances to a CloudWatch log group that
+   * outlives a failed deployment.
+   *
+   * @default true
+   */
+  readonly bootstrapLogs?: boolean;
+  /**
+   * How long the bootstrap logs are kept.
+   *
+   * @default RetentionDays.ONE_MONTH
+   */
+  readonly logRetention?: RetentionDays;
 }
 
 export interface IGitLabRunner {
@@ -349,6 +385,9 @@ export class GitLabRunner extends Construct implements IGitLabRunner {
       maxDrainDuration: props.maxDrainDuration,
       signalTimeout: props.signalTimeout,
       associatePublicIpAddress: props.associatePublicIpAddress,
+      registrationSubnets: props.registrationSubnets,
+      bootstrapLogs: props.bootstrapLogs,
+      logRetention: props.logRetention,
       tokenSecret: this.tokenSecret,
       gitlabUrl: this.gitlabUrl,
       cacheBucket: this.cacheBucket,

@@ -54,6 +54,22 @@ describe('GitLabConfig Generator', () => {
     );
   });
 
+  test('leaves out the ECR credential helper when disabled', () => {
+    const config = new GitLabConfig({
+      concurrent: 2,
+      gitlabUrl: 'https://gitlab.com',
+    });
+    config.addDockerExecutor({
+      ecrCredentialHelper: false,
+      env: { TEST: 'test' },
+    });
+
+    const tomlConfig = config.generateToml();
+    expect(tomlConfig).not.toContain('DOCKER_AUTH_CONFIG');
+    expect(tomlConfig).not.toContain('ecr-login');
+    expect(tomlConfig).toContain('TEST=test');
+  });
+
   test('addEnvironment should correctly add an environment variable', () => {
     const config = new GitLabConfig({
       concurrent: 2,

@@ -191,8 +191,14 @@ describe('DockerAutoscalerExecutor', () => {
     });
     const [suspend] = Object.values(template.findResources('Custom::AWS'));
     expect(JSON.stringify(suspend)).toMatch(/SuspendProcesses.*AZRebalance/);
-    // The arm64 Amazon Linux 2023 image is picked for Graviton.
-    expect(JSON.stringify(template.toJSON().Parameters)).toContain('arm64');
+    // The arm64 Amazon Linux 2023 image is picked for Graviton and resolved
+    // at launch, so every job instance starts from the latest image.
+    template.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({
+        ImageId:
+          'resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64',
+      }),
+    });
   });
 
   test('allows SSH to the instances only from the manager', () => {
@@ -256,6 +262,29 @@ describe('DockerAutoscalerExecutor', () => {
     expect(registration).toContain('arm');
     expect(registration).toContain('123456789012');
     template.resourceCountIs('AWS::SecretsManager::Secret', 2);
+  });
+
+  test('runs the registration Lambda in the VPC when requested', () => {
+    runner().addDockerAutoscalerExecutor({
+      ...props(),
+      registrationSubnets: { subnetType: SubnetType.PRIVATE_WITH_EGRESS },
+    });
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.objectLike({ SubnetIds: Match.anyValue() }),
+    });
+  });
+
+  test('runs the registration Lambda outside the VPC by default', () => {
+    runner().addDockerAutoscalerExecutor(props());
+    const template = Template.fromStack(stack);
+
+    template.hasResourceProperties('AWS::Lambda::Function', {
+      Description: 'Creates and deletes a GitLab runner for CloudFormation',
+      VpcConfig: Match.absent(),
+    });
   });
 
   test('supports spot and several instance types', () => {

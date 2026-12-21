@@ -8,10 +8,14 @@ import {
   IMachineImage,
   IVpc,
   Instance,
+  InstanceArchitecture,
   InstanceType,
+  MachineImage,
+  OperatingSystemType,
   SubnetSelection,
 } from 'aws-cdk-lib/aws-ec2';
 import { IRole, PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { ILogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { GitLabCacheBucket } from '../../cache/cache-bucket';
@@ -20,9 +24,10 @@ import {
   RunnerType,
   validateRunnerRegistration,
 } from '../../config-generator/registration';
+import { GitLabRunnerRegistration } from '../../runner-registration/runner-registration';
 import { ExecutorProps } from '../executor';
 import { DockerExecutorAutoscaling } from './autoscaling';
-import { GlCfnInit } from './cfn-init';
+import { GlCfnInit, GlCfnInitRunnerToken } from './cfn-init';
 import { DockerExecutorType } from './enums';
 import { DockerExecutorInstance } from './single-instance';
 
@@ -81,8 +86,16 @@ export interface BaseDockerExecutorProps extends ExecutorProps {
 
   /**
    * The AMI used by the runner. Amazon Linux 2023 is expected.
+   *
+   * The default is resolved by EC2 when an instance launches, so a new
+   * Amazon Linux release does not change the template and does not replace
+   * the instances on the next deployment. A replaced or newly launched
+   * instance picks up the latest image.
+   *
+   * @default - latest Amazon Linux 2023 for the architecture of
+   * `instanceType`, resolved at launch
    */
-  readonly machineImage: IMachineImage;
+  readonly machineImage?: IMachineImage;
 
   /**
    * The VPC where the runner should run.
@@ -107,7 +120,10 @@ export interface BaseDockerExecutorProps extends ExecutorProps {
   readonly volumeSize?: number;
 
   /**
-   * Registration request used to create the runner of every instance.
+   * Registration request of the runner. The single instance executor
+   * creates its runner at deploy time; every instance of the autoscaling
+   * executor creates its own runner at boot and appends its instance id to
+   * `description`.
    *
    * @default - an instance runner without additional settings
    */
@@ -154,6 +170,38 @@ export interface BaseDockerExecutorProps extends ExecutorProps {
    * @default - the subnet's `mapPublicIpOnLaunch` setting
    */
   readonly associatePublicIpAddress?: boolean;
+
+  /**
+   * Run the Lambda that creates and deletes the runner in the VPC of the
+   * executor, in these subnets. Needed when GitLab is only reachable from
+   * inside the VPC. The subnets need a route to GitLab and to Secrets
+   * Manager (NAT gateway or VPC endpoints); public subnets do not work,
+   * because a Lambda function gets no public IP.
+   * Only used by the single instance executor; the instances of the
+   * autoscaling executor create their runners themselves.
+   *
+   * @default - the Lambda runs outside the VPC and reaches GitLab over the
+   * internet
+   */
+  readonly registrationSubnets?: SubnetSelection;
+
+  /**
+   * Ship the bootstrap logs of the instances (`cloud-init-output.log`,
+   * `cfn-init.log` and `cfn-init-cmd.log`) to a CloudWatch log group, in
+   * log streams named `<instance id>/<file>`. When the bootstrap fails,
+   * CloudFormation terminates the instance; the log group is retained, so
+   * the logs stay readable. Installs the CloudWatch agent on the instances.
+   *
+   * @default true
+   */
+  readonly bootstrapLogs?: boolean;
+
+  /**
+   * How long the bootstrap logs are kept.
+   *
+   * @default RetentionDays.ONE_MONTH
+   */
+  readonly logRetention?: RetentionDays;
 }
 
 export interface DockerExecutorProps extends BaseDockerExecutorProps {
@@ -168,6 +216,13 @@ export interface IDockerExecutor {
   readonly executor: Instance | AutoScalingGroup;
   /** IAM role of the executor instances. */
   readonly role: IRole;
+  /**
+   * Runner created at deploy time. Only the single instance executor has
+   * one; the instances of the autoscaling executor create their own.
+   */
+  readonly registration?: GitLabRunnerRegistration;
+  /** Log group with the bootstrap logs, unless disabled. */
+  readonly bootstrapLogGroup?: ILogGroup;
   addTaggingPermission(grantee: IRole): void;
 }
 
@@ -175,13 +230,17 @@ export interface IDockerExecutor {
  * Runs GitLab jobs with the Docker executor on a single EC2 instance or an
  * AutoScaling group.
  *
- * The construct grants the instance role what the bootstrap script and the
- * runner need: reading the token secret, tagging its own instance and,
- * when a cache bucket is given, reading and writing the cache.
+ * The single instance executor creates its runner at deploy time and the
+ * instance reads only the runner's authentication token. The instances of
+ * the autoscaling executor create their own runner at boot with the access
+ * token, tag themselves with its id and are drained before termination.
+ * When a cache bucket is given, the instance role may read and write it.
  */
 export class DockerExecutor extends Construct implements IDockerExecutor {
   readonly executor: Instance | AutoScalingGroup;
   readonly role: IRole;
+  readonly registration?: GitLabRunnerRegistration;
+  readonly bootstrapLogGroup?: ILogGroup;
 
   constructor(scope: Construct, id: string, props: DockerExecutorProps) {
     super(scope, id);
@@ -197,9 +256,16 @@ export class DockerExecutor extends Construct implements IDockerExecutor {
     });
     this.role = this.executor.role;
 
-    this.addTaggingPermission(this.role);
-    props.tokenSecret.grantRead(this.role);
-    props.tokenSecret.encryptionKey?.grantDecrypt(this.role);
+    if (this.executor instanceof DockerExecutorInstance) {
+      this.registration = this.executor.registration;
+      this.bootstrapLogGroup = this.executor.bootstrapLogGroup;
+    } else if (this.executor instanceof DockerExecutorAutoscaling) {
+      this.bootstrapLogGroup = this.executor.bootstrapLogGroup;
+      // Every instance creates its runner and tags itself with its id.
+      this.addTaggingPermission(this.role);
+      props.tokenSecret.grantRead(this.role);
+      props.tokenSecret.encryptionKey?.grantDecrypt(this.role);
+    }
 
     if (props.cacheBucket) {
       // Also grants the bucket's KMS key.
@@ -251,6 +317,32 @@ export class DockerExecutor extends Construct implements IDockerExecutor {
         );
     }
   }
+}
+
+/**
+ * SSM parameter of the latest Amazon Linux 2023 AMI for an architecture.
+ *
+ * @internal
+ */
+export function amazonLinux2023Parameter(instanceType: InstanceType): string {
+  const architecture =
+    instanceType.architecture === InstanceArchitecture.ARM_64
+      ? 'arm64'
+      : 'x86_64';
+  return `/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-${architecture}`;
+}
+
+/**
+ * Latest Amazon Linux 2023 for the architecture of `instanceType`,
+ * resolved by EC2 at launch instead of at deployment.
+ *
+ * @internal
+ */
+export function defaultMachineImage(instanceType: InstanceType): IMachineImage {
+  return MachineImage.resolveSsmParameterAtLaunch(
+    amazonLinux2023Parameter(instanceType),
+    { os: OperatingSystemType.LINUX },
+  );
 }
 
 /**
@@ -340,16 +432,22 @@ function getEbsDevices<EbsDevices extends asg_BlockDevice | ec2_BlockDevice>(
  *
  * @param scope - The construct scope.
  * @param props - The properties for initializing the Docker Executor instance.
+ * @param runnerToken - Runner created at deploy time, if any.
  *
  * @internal
  */
-export function setupCfnInit(scope: Construct, props: BaseDockerExecutorProps) {
+export function setupCfnInit(
+  scope: Construct,
+  props: BaseDockerExecutorProps,
+  runnerToken?: GlCfnInitRunnerToken,
+) {
   return GlCfnInit.createInit(scope, {
     tags: props.tags,
     config: props.config,
     tokenSecret: props.tokenSecret,
     url: props.gitlabUrl,
     registration: props.registration ?? { runnerType: RunnerType.INSTANCE },
+    runnerToken,
     runnerVersion: props.runnerVersion,
   });
 }

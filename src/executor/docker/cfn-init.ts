@@ -1,5 +1,5 @@
 import { join } from 'path';
-import { Stack } from 'aws-cdk-lib';
+import { Fn, Stack } from 'aws-cdk-lib';
 import { AutoScalingGroup } from 'aws-cdk-lib/aws-autoscaling';
 import {
   CloudFormationInit,
@@ -9,7 +9,10 @@ import {
   InitPackage,
   InitService,
   Instance,
+  UserData,
 } from 'aws-cdk-lib/aws-ec2';
+import { IRole, PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { ILogGroup, LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { ISecret } from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import { GitLabConfig } from '../../config-generator/config-generator';
@@ -79,6 +82,39 @@ export function runnerRpmName(architecture: string): string {
 }
 
 /**
+ * Log files of the bootstrap shipped to CloudWatch Logs. The log streams
+ * are named `<instance id>/<file name>`.
+ *
+ * @internal
+ */
+export const BOOTSTRAP_LOG_FILES = [
+  '/var/log/cloud-init-output.log',
+  '/var/log/cfn-init.log',
+  '/var/log/cfn-init-cmd.log',
+];
+
+/**
+ * Configuration file of the CloudWatch agent written by the user data.
+ *
+ * @internal
+ */
+export const BOOTSTRAP_LOG_AGENT_CONFIG =
+  '/opt/aws/amazon-cloudwatch-agent/etc/bootstrap-logs.json';
+
+/**
+ * Runner created at deploy time, whose authentication token the instance
+ * reads instead of creating a runner of its own.
+ *
+ * @internal
+ */
+export interface GlCfnInitRunnerToken {
+  /** Secret with the runner authentication token as `token`. */
+  readonly secret: ISecret;
+  /** Id of the runner in GitLab. */
+  readonly runnerId: string;
+}
+
+/**
  * Properties for {@link GlCfnInit.createInit}.
  *
  * @internal
@@ -94,6 +130,14 @@ export interface GlCfnInitProps {
   readonly url: string;
   /** Registration request sent to `POST /api/v4/user/runners`. */
   readonly registration: RunnerRegistration;
+  /**
+   * Runner created at deploy time. When set, the instance writes its token
+   * into `config.toml` and neither needs the access token nor creates a
+   * runner.
+   *
+   * @default - every instance creates its own runner with the access token
+   */
+  readonly runnerToken?: GlCfnInitRunnerToken;
   /**
    * GitLab runner version to install.
    *
@@ -181,16 +225,11 @@ export class GlCfnInit {
           ),
         ]),
 
-        // Runner configuration and registration.
+        // Runner configuration and its authentication token.
         gitlabconfig: new InitConfig([
           InitFile.fromString(
             '/etc/gitlab-runner/config.toml',
             props.config.generateToml(),
-            { mode: '000600' },
-          ),
-          InitFile.fromString(
-            '/etc/gitlab-runner/registration.json',
-            JSON.stringify(toGitLabRunnerRequest(registration)),
             { mode: '000600' },
           ),
           InitFile.fromFileInline(
@@ -198,9 +237,22 @@ export class GlCfnInit {
             START_RUNNER_SCRIPT,
             { mode: '000755' },
           ),
-          InitCommand.shellCommand(
-            `/etc/gitlab-runner/start.sh "${props.tokenSecret.secretArn}" "${props.url}"`,
-          ),
+          ...(props.runnerToken
+            ? [
+                InitCommand.shellCommand(
+                  `/etc/gitlab-runner/start.sh --runner-token "${props.runnerToken.secret.secretArn}" "${props.runnerToken.runnerId}"`,
+                ),
+              ]
+            : [
+                InitFile.fromString(
+                  '/etc/gitlab-runner/registration.json',
+                  JSON.stringify(toGitLabRunnerRequest(registration)),
+                  { mode: '000600' },
+                ),
+                InitCommand.shellCommand(
+                  `/etc/gitlab-runner/start.sh "${props.tokenSecret.secretArn}" "${props.url}"`,
+                ),
+              ]),
         ]),
 
         // Start the runner with the registered configuration.
@@ -223,6 +275,76 @@ export class GlCfnInit {
    */
   public static addAwsCfnBootstrap(target: Instance | AutoScalingGroup) {
     target.addUserData('dnf install -y aws-cfn-bootstrap');
+  }
+
+  /**
+   * Creates the log group that receives the bootstrap logs of the
+   * instances. It is retained on deletion, so the logs of a failed and
+   * rolled back deployment stay readable.
+   *
+   * @param scope - scope of the log group
+   * @param id - id of the log group
+   * @param retention - how long the logs are kept
+   */
+  public static createBootstrapLogGroup(
+    scope: Construct,
+    id: string,
+    retention: RetentionDays = RetentionDays.ONE_MONTH,
+  ): LogGroup {
+    return new LogGroup(scope, id, { retention });
+  }
+
+  /**
+   * Adds commands to the user data that install the CloudWatch agent and
+   * ship the bootstrap logs to `logGroup`. They must run before cfn-init:
+   * when the bootstrap fails, CloudFormation terminates the instance and its
+   * logs are gone. A failure here does not stop the bootstrap.
+   *
+   * @param userData - user data that later runs cfn-init
+   * @param logGroup - log group that receives the logs
+   */
+  public static addBootstrapLogging(userData: UserData, logGroup: ILogGroup) {
+    const agentConfig = Fn.join('', [
+      '{"logs":{"logs_collected":{"files":{"collect_list":[',
+      Fn.join(
+        ',',
+        BOOTSTRAP_LOG_FILES.map((file) =>
+          Fn.join('', [
+            '{"file_path":"',
+            file,
+            '","log_group_name":"',
+            logGroup.logGroupName,
+            `","log_stream_name":"{instance_id}/${file.split('/').pop()}"}`,
+          ]),
+        ),
+      ),
+      ']}}}}',
+    ]);
+    userData.addCommands(
+      '(',
+      '  dnf install -y amazon-cloudwatch-agent &&',
+      `  cat > ${BOOTSTRAP_LOG_AGENT_CONFIG} <<'EOF' &&`,
+      agentConfig,
+      'EOF',
+      `  /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c file:${BOOTSTRAP_LOG_AGENT_CONFIG}`,
+      ') || echo "Shipping the bootstrap logs to CloudWatch failed" >&2',
+    );
+  }
+
+  /**
+   * Allows the CloudWatch agent of the instances to write to the log group.
+   *
+   * @param logGroup - log group of the bootstrap logs
+   * @param grantee - instance role
+   */
+  public static grantBootstrapLogging(logGroup: ILogGroup, grantee: IRole) {
+    logGroup.grantWrite(grantee);
+    grantee.addToPrincipalPolicy(
+      new PolicyStatement({
+        actions: ['logs:DescribeLogStreams'],
+        resources: [logGroup.logGroupArn],
+      }),
+    );
   }
 
   private static setupAwsConfig(scope: Construct): InitFile {

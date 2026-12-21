@@ -4,15 +4,13 @@ import {
   SpotAllocationStrategy,
 } from 'aws-cdk-lib/aws-autoscaling';
 import {
-  AmazonLinuxCpuType,
   IMachineImage,
   ISecurityGroup,
-  InstanceArchitecture,
   InstanceType,
   LaunchTemplate,
-  MachineImage,
   Port,
   SecurityGroup,
+  SubnetSelection,
   UserData,
 } from 'aws-cdk-lib/aws-ec2';
 import {
@@ -55,7 +53,11 @@ import {
   validateRunnerRegistration,
 } from '../../config-generator/registration';
 import { GitLabRunnerRegistration } from '../../runner-registration/runner-registration';
-import { VpcConfig, getEc2BlockDevices } from '../docker/docker-executor';
+import {
+  VpcConfig,
+  defaultMachineImage,
+  getEc2BlockDevices,
+} from '../docker/docker-executor';
 
 /**
  * Fleeting plugin used by default: the latest 1.x release of the AWS
@@ -159,7 +161,8 @@ export interface DockerAutoscalerExecutorAttributes {
    * user data, so Amazon Linux 2023 is expected. An image with Docker
    * preinstalled shortens the time until the first job starts.
    *
-   * @default - latest Amazon Linux 2023 for the architecture of `instanceType`
+   * @default - latest Amazon Linux 2023 for the architecture of
+   * `instanceType`, resolved at launch
    */
   readonly machineImage?: IMachineImage;
   /**
@@ -246,6 +249,18 @@ export interface DockerAutoscalerExecutorAttributes {
    * @default CpuArchitecture.ARM64
    */
   readonly managerCpuArchitecture?: CpuArchitecture;
+  /**
+   * Run the Lambda that creates and deletes the runner in the VPC of the
+   * executor, in these subnets. Needed when GitLab is only reachable from
+   * inside the VPC. The subnets need a route to GitLab and to Secrets
+   * Manager (NAT gateway or VPC endpoints); public subnets do not work,
+   * because a Lambda function gets no public IP.
+   *
+   * @default - the Lambda runs outside the VPC and reaches GitLab over the
+   * internet
+   */
+  readonly registrationSubnets?: SubnetSelection;
+
   /**
    * Retention of the runner manager logs.
    *
@@ -451,6 +466,8 @@ export class DockerAutoscalerExecutor extends Construct {
     this.registration = new GitLabRunnerRegistration(this, 'Registration', {
       accessTokenSecret: props.tokenSecret,
       gitlabUrl: props.gitlabUrl,
+      vpc: props.registrationSubnets ? vpc : undefined,
+      vpcSubnets: props.registrationSubnets,
       registration: {
         ...registration,
         tagList: buildRunnerTagList(stack, props.tags, registration),
@@ -615,14 +632,5 @@ export function validateDockerAutoscalerProps(
         `additionalInstanceTypes must match the architecture of ${props.instanceType.toString()}`,
       );
     }
-  });
-}
-
-function defaultMachineImage(instanceType: InstanceType): IMachineImage {
-  return MachineImage.latestAmazonLinux2023({
-    cpuType:
-      instanceType.architecture === InstanceArchitecture.ARM_64
-        ? AmazonLinuxCpuType.ARM_64
-        : AmazonLinuxCpuType.X86_64,
   });
 }
