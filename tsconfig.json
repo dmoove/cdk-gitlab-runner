@@ -22,7 +22,8 @@
     "target": "ES2022",
     "outDir": "lib",
     "rootDir": "src",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["node"]
   },
   "include": ["src/**/*.ts"],
   "exclude": ["node_modules", "src/**/lambda/**", "src/lambda-common/**"]

@@ -187,7 +187,7 @@ export class DockerExecutor extends Construct implements IDockerExecutor {
     super(scope, id);
 
     const registration = props.registration ?? {
-      runner_type: RunnerType.INSTANCE,
+      runnerType: RunnerType.INSTANCE,
     };
     validateRunnerRegistration(registration);
 
@@ -349,7 +349,7 @@ export function setupCfnInit(scope: Construct, props: BaseDockerExecutorProps) {
     config: props.config,
     tokenSecret: props.tokenSecret,
     url: props.gitlabUrl,
-    registration: props.registration ?? { runner_type: RunnerType.INSTANCE },
+    registration: props.registration ?? { runnerType: RunnerType.INSTANCE },
     runnerVersion: props.runnerVersion,
   });
 }

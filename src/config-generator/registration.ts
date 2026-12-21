@@ -27,25 +27,100 @@ export enum RunnerAccessLevel {
 }
 
 /**
- * Request body sent by the bootstrap script to `POST /api/v4/user/runners`.
+ * Runner created through `POST /api/v4/user/runners`.
  *
- * Property names follow the GitLab API so the object can be serialised as
- * is. The bootstrap script appends the EC2 instance id to `description`.
+ * Every property maps to the request attribute of the same name in
+ * snake_case (`runnerType` → `runner_type`). The bootstrap script appends
+ * the EC2 instance id to `description`.
  *
  * @see https://docs.gitlab.com/api/users/#create-a-runner-linked-to-a-user
  */
 export interface RunnerRegistration {
-  readonly runner_type: RunnerType;
-  readonly group_id?: number;
-  readonly project_id?: number;
+  /** Scope of the runner. */
+  readonly runnerType: RunnerType;
+  /**
+   * Group the runner belongs to. Required for `RunnerType.GROUP`.
+   *
+   * @default - none
+   */
+  readonly groupId?: number;
+  /**
+   * Project the runner belongs to. Required for `RunnerType.PROJECT`.
+   *
+   * @default - none
+   */
+  readonly projectId?: number;
+  /**
+   * Description of the runner.
+   *
+   * @default - none
+   */
   readonly description?: string;
+  /**
+   * Whether the runner starts paused.
+   *
+   * @default false
+   */
   readonly paused?: boolean;
+  /**
+   * Whether the runner is locked to its current projects.
+   *
+   * @default - GitLab default
+   */
   readonly locked?: boolean;
-  readonly run_untagged?: boolean;
-  readonly tag_list?: string[];
-  readonly access_level?: RunnerAccessLevel;
-  readonly maximum_timeout?: number;
-  readonly maintenance_note?: string;
+  /**
+   * Whether the runner picks up jobs without tags.
+   *
+   * @default - GitLab default
+   */
+  readonly runUntagged?: boolean;
+  /**
+   * Tags of the runner.
+   *
+   * @default - none
+   */
+  readonly tagList?: string[];
+  /**
+   * Whether the runner only runs jobs of protected refs.
+   *
+   * @default - GitLab default
+   */
+  readonly accessLevel?: RunnerAccessLevel;
+  /**
+   * Maximum job timeout in seconds, at least 600.
+   *
+   * @default - no runner specific limit
+   */
+  readonly maximumTimeout?: number;
+  /**
+   * Free-form maintenance note.
+   *
+   * @default - none
+   */
+  readonly maintenanceNote?: string;
+}
+
+/**
+ * Converts a registration into the `POST /api/v4/user/runners` request body.
+ *
+ * @internal
+ */
+export function toGitLabRunnerRequest(
+  registration: RunnerRegistration,
+): Record<string, unknown> {
+  return {
+    runner_type: registration.runnerType,
+    group_id: registration.groupId,
+    project_id: registration.projectId,
+    description: registration.description,
+    paused: registration.paused,
+    locked: registration.locked,
+    run_untagged: registration.runUntagged,
+    tag_list: registration.tagList,
+    access_level: registration.accessLevel,
+    maximum_timeout: registration.maximumTimeout,
+    maintenance_note: registration.maintenanceNote,
+  };
 }
 
 /**
@@ -55,7 +130,7 @@ export interface RunnerRegistration {
  *
  * @param defaults - account id and region of the stack
  * @param tags - GitLab runner tags of the executor
- * @param registration - registration whose `tag_list` is merged
+ * @param registration - registration whose `tagList` is merged
  *
  * @internal
  */
@@ -66,7 +141,7 @@ export function buildRunnerTagList(
 ): string[] {
   return [
     ...(tags ?? []),
-    ...(registration.tag_list ?? []),
+    ...(registration.tagList ?? []),
     defaults.account,
     defaults.region,
     'docker',
@@ -85,20 +160,20 @@ export function validateRunnerRegistration(
   registration: RunnerRegistration,
 ): void {
   if (
-    registration.runner_type === RunnerType.GROUP &&
-    registration.group_id === undefined
+    registration.runnerType === RunnerType.GROUP &&
+    registration.groupId === undefined
   ) {
     throw new Error('A group runner requires groupId');
   }
   if (
-    registration.runner_type === RunnerType.PROJECT &&
-    registration.project_id === undefined
+    registration.runnerType === RunnerType.PROJECT &&
+    registration.projectId === undefined
   ) {
     throw new Error('A project runner requires projectId');
   }
   if (
-    registration.maximum_timeout !== undefined &&
-    registration.maximum_timeout < 600
+    registration.maximumTimeout !== undefined &&
+    registration.maximumTimeout < 600
   ) {
     throw new Error('maximumTimeout must be at least 10 minutes');
   }

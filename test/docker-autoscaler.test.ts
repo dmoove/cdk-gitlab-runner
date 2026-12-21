@@ -247,7 +247,12 @@ describe('DockerAutoscalerExecutor', () => {
       template.findResources('Custom::GitLabRunnerRegistration'),
     ) as { Properties: { Registration: unknown } }[];
     const registration = JSON.stringify(resource.Properties.Registration);
+    // GitLab expects the snake_case attribute names of its API.
+    expect(registration).toContain('runner_type');
     expect(registration).toContain('group_type');
+    expect(registration).toContain('tag_list');
+    expect(registration).not.toContain('runnerType');
+    expect(registration).not.toContain('tagList');
     expect(registration).toContain('arm');
     expect(registration).toContain('123456789012');
     template.resourceCountIs('AWS::SecretsManager::Secret', 2);

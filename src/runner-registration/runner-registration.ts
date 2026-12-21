@@ -7,6 +7,7 @@ import { Provider } from 'aws-cdk-lib/custom-resources';
 import { Construct } from 'constructs';
 import {
   RunnerRegistration,
+  toGitLabRunnerRequest,
   validateRunnerRegistration,
 } from '../config-generator/registration';
 
@@ -39,7 +40,7 @@ export interface GitLabRunnerRegistrationProps {
    */
   readonly gitlabUrl: string;
   /**
-   * Request body sent to `POST /api/v4/user/runners`.
+   * Runner created through `POST /api/v4/user/runners`.
    */
   readonly registration: RunnerRegistration;
   /**
@@ -104,7 +105,9 @@ export class GitLabRunnerRegistration extends Construct {
         AccessTokenSecretArn: props.accessTokenSecret.secretArn,
         RunnerTokenSecretArn: this.runnerTokenSecret.secretArn,
         GitLabUrl: props.gitlabUrl,
-        Registration: Stack.of(this).toJsonString(props.registration),
+        Registration: Stack.of(this).toJsonString(
+          toGitLabRunnerRequest(props.registration),
+        ),
       },
     });
     this.runnerId = resource.getAttString('RunnerId');

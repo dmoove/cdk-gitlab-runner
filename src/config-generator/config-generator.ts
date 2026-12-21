@@ -176,12 +176,12 @@ export interface IGitLabConfig {
    * Adds the Docker Autoscaler executor with its `[runners.docker]` and
    * `[runners.autoscaler]` sections to the configuration.
    *
-   * @param docker - Docker settings applied on the autoscaled instances
    * @param autoscaler - autoscaler and fleeting plugin settings
+   * @param docker - Docker settings applied on the autoscaled instances
    */
   addDockerAutoscaler(
-    docker: DockerRunnerConfig | undefined,
     autoscaler: AutoscalerRunnerConfig,
+    docker?: DockerRunnerConfig,
   ): void;
 
   /**
@@ -245,12 +245,12 @@ export class GitLabConfig implements IGitLabConfig {
    * Calling it again replaces the previous Docker and autoscaler settings.
    * Images are pulled by the Docker daemon of the autoscaled instances.
    *
-   * @param docker - optional docker specific settings
    * @param autoscaler - autoscaler and fleeting plugin settings
+   * @param docker - optional docker specific settings
    */
   public addDockerAutoscaler(
-    docker: DockerRunnerConfig | undefined,
     autoscaler: AutoscalerRunnerConfig,
+    docker?: DockerRunnerConfig,
   ) {
     this.setDocker(GitlabExecutor.DOCKER_AUTOSCALER, docker);
     this.addEnvironments({ ...docker?.env });

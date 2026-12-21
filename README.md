@@ -1,5 +1,7 @@
 # @dmoove/cdk-gitlab-runner
 
+[![View on Construct Hub](https://constructs.dev/badge?package=%40dmoove%2Fcdk-gitlab-runner)](https://constructs.dev/packages/@dmoove/cdk-gitlab-runner)
+
 Deploy GitLab runners on AWS with the AWS CDK. The construct supports two
 ways of running jobs in Docker, so `image:` and `services:` of a job work in
 both:

@@ -445,7 +445,7 @@ export class DockerAutoscalerExecutor extends Construct {
 
     // Runner in GitLab
     const registration = props.registration ?? {
-      runner_type: RunnerType.INSTANCE,
+      runnerType: RunnerType.INSTANCE,
     };
     validateRunnerRegistration(registration);
     this.registration = new GitLabRunnerRegistration(this, 'Registration', {
@@ -453,7 +453,7 @@ export class DockerAutoscalerExecutor extends Construct {
       gitlabUrl: props.gitlabUrl,
       registration: {
         ...registration,
-        tag_list: buildRunnerTagList(stack, props.tags, registration),
+        tagList: buildRunnerTagList(stack, props.tags, registration),
       },
     });
 
@@ -463,17 +463,20 @@ export class DockerAutoscalerExecutor extends Construct {
       gitlabUrl: props.gitlabUrl,
       logFormat: 'json',
     });
-    config.addDockerAutoscaler(props.configProp, {
-      plugin: props.plugin ?? DEFAULT_FLEETING_PLUGIN,
-      capacityPerInstance,
-      maxUseCount: props.maxUseCount ?? 1,
-      maxInstances: props.maxInstances,
-      autoScalingGroupName: this.autoScalingGroup.autoScalingGroupName,
-      region: stack.region,
-      instanceReadyCommand:
-        props.instanceReadyCommand ?? DEFAULT_INSTANCE_READY_COMMAND,
-      policies: props.idlePolicies,
-    });
+    config.addDockerAutoscaler(
+      {
+        plugin: props.plugin ?? DEFAULT_FLEETING_PLUGIN,
+        capacityPerInstance,
+        maxUseCount: props.maxUseCount ?? 1,
+        maxInstances: props.maxInstances,
+        autoScalingGroupName: this.autoScalingGroup.autoScalingGroupName,
+        region: stack.region,
+        instanceReadyCommand:
+          props.instanceReadyCommand ?? DEFAULT_INSTANCE_READY_COMMAND,
+        policies: props.idlePolicies,
+      },
+      props.configProp,
+    );
     if (props.cacheBucket) {
       config.addCache(this, props.cacheBucket);
     }
